@@ -12,6 +12,8 @@ PrintLab 是阿方（Eric）在 E41 视频中使用的 3D 打印工作台与协�
 
 [在 YouTube 观看](https://www.youtube.com/watch?v=q7G8J5Tz0aQ) · [在 B 站观看 · 阿方EricFang](https://www.bilibili.com/video/BV1r1W26hEHg/)
 
+[1:43 AI 设计流程](https://www.youtube.com/watch?v=q7G8J5Tz0aQ&t=103s) · [3:11 手机兔笼](https://www.youtube.com/watch?v=q7G8J5Tz0aQ&t=191s) · [4:07 HomePod mini 支架](https://www.youtube.com/watch?v=q7G8J5Tz0aQ&t=247s) · [相关视频 · 5:50 三维建模](https://www.youtube.com/watch?v=lAsBtmaoCvA&t=350s)
+
 阿方 EricFang：《当 ChatGPT 接上 3D 打印机……》。视频语言：中文。当前发送支持范围以本页和打印指南为准。
 
 > **致谢与项目分工**：感谢 [Text-to-CAD](https://github.com/earthtojake/text-to-cad) 提供 CAD 建模与查看工具、[Bambuddy](https://github.com/maziggy/bambuddy) 提供打印机状态、耗材与打印记录管理，以及 [Bambu Studio](https://github.com/bambulab/BambuStudio) 提供切片与官方发送能力。PrintLab 的原创部分是工作台、协作流程和适配接口；这些第三方工具由各自作者维护，从原项目独立安装并遵循各自许可。完整来源与许可见 [第三方说明](docs/DEPENDENCIES.md)。

@@ -12,6 +12,8 @@ PrintLab is the 3D-printing workbench and collaboration workflow AFang (Eric) us
 
 [Watch on YouTube](https://www.youtube.com/watch?v=q7G8J5Tz0aQ) · [Watch on Bilibili · 阿方EricFang](https://www.bilibili.com/video/BV1r1W26hEHg/)
 
+[1:43 AI design workflow](https://www.youtube.com/watch?v=q7G8J5Tz0aQ&t=103s) · [3:11 iPhone cage](https://www.youtube.com/watch?v=q7G8J5Tz0aQ&t=191s) · [4:07 HomePod mini stand](https://www.youtube.com/watch?v=q7G8J5Tz0aQ&t=247s) · [Related video · 3D modeling at 5:50](https://www.youtube.com/watch?v=lAsBtmaoCvA&t=350s)
+
 By AFang EricFang. Video language: Chinese. For current dispatch capabilities, use this README and the printing guide.
 
 > **Acknowledgments and project roles:** Thank you to [Text-to-CAD](https://github.com/earthtojake/text-to-cad) for CAD modeling and viewing tools, [Bambuddy](https://github.com/maziggy/bambuddy) for printer status, filament and print-record management, and [Bambu Studio](https://github.com/bambulab/BambuStudio) for slicing and official print submission. PrintLab contributes the workbench, collaboration workflow and adapters. These third-party tools are maintained by their respective authors, installed independently from their original projects, and governed by their own licenses. See [third-party sources and licenses](docs/DEPENDENCIES.md).
