@@ -4,11 +4,11 @@
 
 # PrintLab
 
-**Turn an idea into something you can hold: design, slice, check the plate, print and get told when it's done, from one local workbench.**
+**Turn an idea into something you can hold: design, slice, confirm the plate is clear and print, from one local workbench.**
 
 [![License: PolyForm Noncommercial 1.0.0](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-blue?style=flat-square)](LICENSE.md)
 [![Upstream: AFangTeam/PrintLab](https://img.shields.io/badge/upstream-AFangTeam%2FPrintLab-181717?style=flat-square&logo=github)](https://github.com/AFangTeam/PrintLab)
-[![Synced with upstream v0.7.0](https://img.shields.io/badge/synced%20with%20upstream-v0.7.0-2ea44f?style=flat-square)](https://github.com/AFangTeam/PrintLab/releases)
+[![Synced with upstream v0.7.0+1](https://img.shields.io/badge/synced%20with%20upstream-v0.7.0%2B1-2ea44f?style=flat-square)](https://github.com/AFangTeam/PrintLab/commit/6e35e51)
 [![Printers: Bambu Lab](https://img.shields.io/badge/printers-Bambu%20Lab-00ae42?style=flat-square)](docs/PRINTING.md)
 
 English · [简体中文](README.zh-CN.md)
@@ -23,7 +23,7 @@ English · [简体中文](README.zh-CN.md)
 
 PrintLab is a 3D-printing workbench and collaboration workflow for **Mac / Windows + Codex (or another coding agent) + Bambu Lab printers**. You describe what you want to make; the agent and you work through design, CAD, slicing, materials and print records in one local workspace, and the web workbench shows the results.
 
-- Everything stays on your machine: projects, devices, credentials and print history live in local folders that git ignores.
+- Your projects, device records, credentials and print history are local files that git ignores. The agent you use, Bambu Studio and any cloud features you turn on can send data off your machine; check their own terms.
 - Printer status, filament and print records come from [Bambuddy](https://github.com/maziggy/bambuddy); modeling uses [Text-to-CAD](https://github.com/earthtojake/text-to-cad); slicing and the official send path use [Bambu Studio](https://github.com/bambulab/BambuStudio). PrintLab ties them together.
 - Setup never authorizes a print. Each print needs your approval of one specific model version, sliced file, device and set of materials.
 
@@ -32,19 +32,17 @@ PrintLab is a 3D-printing workbench and collaboration workflow for **Mac / Windo
 ```mermaid
 flowchart LR
     A["Model<br/>idea → CAD revision"] --> B["Slice<br/>controlled J-numbered 3MF"]
-    B --> C["Plate check<br/>camera frame + you confirm<br/>the plate is clear"]
+    B --> C["Plate-clear confirmation<br/>you or your agent look at<br/>the plate and attest"]
     C --> D["Print<br/>approve → submit via<br/>Bambuddy queue"]
-    D --> E["Alert<br/>Bambuddy notifications"]
-    E -. "inspect the part,<br/>record feedback" .-> A
+    D -. "inspect the part,<br/>record feedback" .-> A
 ```
 
 | Step | What happens | Where it is recorded |
 | --- | --- | --- |
 | **Model** | Pick a track: dimension-driven CAD, appearance-led design, or an existing model. Every revision keeps its sources and real previews. | `Project/<id>/` (local) |
 | **Slice** | A controlled slice gets a J-number and keeps its profiles and log. | `Project/<id>/Print/J…/` |
-| **Plate check** | You (or your agent, looking at the printer camera) confirm the build plate is empty. That confirmation is part of the approval. | the job's `approval.json` |
+| **Plate clear** | You or your agent judge that the build plate is empty, for example from the printer camera or in person, and say so when approving. PrintLab does not inspect the plate; it records that judgment as `plate_clear` in the approval and refuses to approve without it. | the job's `approval.json` |
 | **Print** | `printlab approve` binds the job to one file, device and materials; `printlab submit` preflights, and with `--execute` sends it through the Bambuddy queue (or hands off to official Studio). | `dispatch.json`, `printlab reconcile` for unknown outcomes |
-| **Alert** | Bambuddy's notifications (for example a webhook) tell you when a print starts, finishes or fails. | configured in Bambuddy |
 
 The full flow, including the two image-selection steps for new shapes, is in the [workflow](Context/workflow.md) and the [printing guide](docs/PRINTING.md).
 
@@ -71,7 +69,7 @@ Real screens from a working setup (a Bambu Lab P1S, with Bambuddy and the workbe
 </td>
 <td width="62%" valign="top">
 
-**The camera plate check.** The chamber camera frame taken after the print finished. Before the next job, the plate must be seen empty; here two finished parts are still on it, so the plate is not clear.
+**A camera frame for the plate-clear judgment.** The chamber camera after a print finished. The plate has to be empty before the next job is approved; here two finished parts are still on it, so it is not clear.
 
 <img src="docs/images/plate-check-camera.jpg" alt="Printer chamber camera frame after a print: two finished parts still sit on the build plate" width="100%">
 
@@ -79,7 +77,7 @@ Real screens from a working setup (a Bambu Lab P1S, with Bambuddy and the workbe
 </tr>
 </table>
 
-The first frame from the camera can be stale, and some areas of the plate are out of its view, so the check is a human or agent judgment, not an automatic one.
+PrintLab ships no camera tooling. The frame comes from the printer's camera (for example through Bambuddy), and deciding the plate is clear stays with you or your agent.
 
 ## Quick start
 
@@ -102,17 +100,18 @@ Prefer to have your agent do it? Give Codex or another agent with a terminal thi
 
 Next: add your printer and Bambuddy address in `Runtime/config.json` ([Bambuddy setup](docs/BAMBUDDY_SETUP.md), [connections](docs/CONNECTIONS.md)), then answer the [first-run questionnaire](docs/FIRST_RUN.md) before your first design.
 
-The fork's default branch is `printlab`; `main` is a clean mirror of upstream.
+Which branch to use and how upstream updates are merged are described in [AGENTS.md](AGENTS.md).
 
 ## About this fork
 
-This fork follows upstream [v0.7.0](https://github.com/AFangTeam/PrintLab/releases) and keeps its changes small and separate. What it adds:
+This fork follows upstream, currently [v0.7.0 plus one later commit](https://github.com/AFangTeam/PrintLab/commit/6e35e51), and keeps its changes small and separate. What it adds:
 
 - **Printing from the `FINISH` state.** After a print finishes, some printers (a P1S, for one) keep reporting `FINISH` until the next job starts. The Bambuddy queue route now accepts that state, but only when the approval carries a fresh plate-clear confirmation for that exact job. Bambuddy's own `awaiting_plate_clear` flag still blocks the queue route.
 - **Cancelled-queue transition.** After a stopped or failed PrintLab queue job, a P1S keeps reporting `FAILED` even once its end screen is dismissed. The next job is accepted only when the earlier job was a terminal PrintLab queue job on the same printer, the printer shows no errors, and the plate was confirmed clear after that job ended. Details are in `Harness/printlab/cancelled_transition.py`; both changes have tests under `Harness/tests/`.
 - **Material and profile notes** under [`Library/Materials/`](Library/Materials/): a [fits table](Library/Materials/fits.md) (how much gap to model between mating parts, provisional, for a P1S with PLA) and a [print settings guide](Library/Materials/settings-guide.md) for choosing a process and filament profile.
-- **Alerts through Bambuddy.** The final step of the flow relies on Bambuddy's notification events (print finished or failed, plate-clear required, queue events). Notifications are set up inside Bambuddy; this fork ships no alert code of its own.
 - **A documented sync procedure** for pulling in upstream releases: see "Fork branches and sync" in [AGENTS.md](AGENTS.md).
+
+Bambuddy can also send notifications (for example a webhook when a print finishes or fails). That is an optional Bambuddy feature you configure there, not part of PrintLab or this fork.
 
 Fixes that belong to the original go to AFangTeam as separate pull requests against its `main`.
 
