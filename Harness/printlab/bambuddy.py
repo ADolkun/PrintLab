@@ -6,6 +6,7 @@ An ambiguous write is never automatically retried.
 from __future__ import annotations
 
 import datetime as dt
+import copy
 import time
 import uuid
 import json
@@ -419,7 +420,7 @@ def submit(pid, jid, execute=False, client_factory=None):
         approval = core.read_json(jd / "approval.json")
         client = factory(write=execute)
         try:
-            status = preflight(p, jd, job, approval, client)
+            status = copy.deepcopy(preflight(p, jd, job, approval, client))
             from . import recovery
             recovery.before_submit(jd, job, approval, client)
             if not execute:
@@ -437,17 +438,31 @@ def submit(pid, jid, execute=False, client_factory=None):
                 receipt.update(state="staged", queue_id=item["id"])
                 core.write_json(jd / "dispatch.json", receipt)
                 staged = client.get(f"queue/{item['id']}")
-                if staged.get("manual_start") is not True or staged.get("status") != "pending" or staged.get("ams_mapping") != job["mapping"]["ams_mapping"] or staged.get("printer_id") != job["printer_id"]:
+                expected = {"id": item["id"], "library_file_id": uploaded["id"], "archive_id": None,
+                    "printer_id": job["printer_id"], "plate_id": job["plate"],
+                    "manual_start": True, "status": "pending", "use_ams": True,
+                    "ams_mapping": job["mapping"]["ams_mapping"],
+                    "skip_filament_check": False, "gcode_injection": False, "confirm_outcome": True}
+                # Check the actual file and plate as well as the target and feeding mode.
+                # Missing fields fail closed; the pinned upstream response includes these.
+                if any(type(staged.get(key)) is not type(value) or staged.get(key) != value
+                       for key, value in expected.items()):
                     raise core.WorkflowError("Staged queue readback differs from approved task")
                 queue = client.get("queue/")
                 if any(q.get("id") != item["id"] and q.get("status") in {"pending", "printing"} for q in queue):
                     raise core.WorkflowError("Another task entered the queue while staging")
                 verify_machine_identity(client, job)
-                live = client.get(f"printers/{job['printer_id']}/status")
+                current_status = client.get(f"printers/{job['printer_id']}/status")
                 from . import cancelled_transition
-                validate_ready(live, job["mapping"], finish_plate_cleared=True,
-                               cancelled_queue=cancelled_transition.queue_clearance(job, approval, live),
+                validate_ready(current_status, job["mapping"], finish_plate_cleared=True,
+                               cancelled_queue=cancelled_transition.queue_clearance(job, approval, current_status),
                                printer_model=job.get('sliced_printer_model'))
+                validate_slice_route(jd, job, current_status)
+                original_trays, current_trays = reported_trays(status), reported_trays(current_status)
+                identity_fields = ('tray_type', 'tray_color', 'tray_sub_brands', 'tray_info_idx', 'tray_id_name')
+                if any(original_trays[slot].get(field) != current_trays[slot].get(field)
+                       for slot in job["mapping"]["ams_mapping"] for field in identity_fields):
+                    raise core.WorkflowError("Loaded filament identity changed while staging; reconcile the queue before proceeding")
                 if core.job_fingerprint(p, jd, job) != approval["fingerprint"]:
                     raise core.WorkflowError("Approved files changed while staging")
                 receipt.update(state="start_requested", start_requested_at=core.now())
@@ -469,6 +484,68 @@ def submit(pid, jid, execute=False, client_factory=None):
             client.close()
 
 
+def _reconcile_external_archive(pid, jid, jd, job, client=None):
+    """GET-only observation of an explicitly bound external archive.
+
+    As with queue/native reconciliation, callers hold the printer lock. Deletion
+    takes that same lock; do not acquire a project lock here in reverse order.
+    An archive result establishes machine completion, never physical acceptance.
+    """
+    aid = job.get("archive_id")
+    if type(aid) is not int or aid < 1:
+        raise core.WorkflowError("External job requires a positive integer archive ID")
+    if job.get("id") != jid or job.get("project_id") != pid:
+        raise core.WorkflowError("External job identity differs from its project path")
+    endpoint = job.get("bambuddy_url")
+    if not endpoint or endpoint != core.config().get("bambuddy_url"):
+        raise core.WorkflowError("Service endpoint is missing or changed; cannot reconcile external archive")
+    printer_id = job.get("printer_id")
+    if type(printer_id) is not int or printer_id < 1:
+        raise core.WorkflowError("External job requires an explicit printer ID")
+    own = client is None
+    client = client or Client(write=False)
+    try:
+        archive = client.get(f"archives/{aid}")
+        if (not isinstance(archive, dict) or type(archive.get("id")) is not int
+                or archive["id"] != aid or type(archive.get("printer_id")) is not int
+                or archive["printer_id"] != printer_id):
+            raise core.WorkflowError("Remote archive identity differs from the recorded external job")
+        status = str(archive.get("status") or "").lower()
+        mapped = {"completed": "awaiting_physical_review", "failed": "failed",
+                  "cancelled": "cancelled", "aborted": "cancelled",
+                  "printing": "printing", "running": "running"}.get(status)
+        stamp = core.now()
+        observation = {"observed_at": stamp, "method": "external_archive_id", "archive_id": aid,
+                       "archive_status": status, "archive": archive,
+                       "live_device_checked": False, "physical_acceptance_verified": False}
+        # Preserve every fetched observation; the short path is the latest view.
+        core.write_json(jd / "archive-observations" / (uuid.uuid4().hex + ".json"), observation)
+        core.write_json(jd / "archive-observation.json", observation)
+        if not mapped:
+            return {"job": job, "archive_status": status, "matched": True,
+                    "terminal": False, "live_device_checked": False}
+        backup = jd / "job-before-archive-reconciliation.json"
+        if not backup.exists():
+            core.write_json(backup, job)
+        job.update(state=mapped, last_reconciled_at=stamp, updated_at=stamp,
+                   reconciliation={"state": "current", "observed_at": stamp, "last_success_at": stamp,
+                                   "archive_id": aid, "archive_status": status,
+                                   "message": "Exact external archive read back; live device readiness not checked."})
+        p = core.project_path(pid)
+        project = core.read_json(p / "project.json")
+        project_state = "needs_changes" if mapped == "failed" else mapped
+        if project_state in {"printing", "awaiting_physical_review", "needs_changes"} and core.is_current_attempt(p, job):
+            project.update(status=project_state, updated_at=stamp)
+            core.write_json(p / "project.json", project)
+        core.write_json(jd / "job.json", job)
+        return {"job": job, "archive_status": status, "matched": True,
+                "terminal": mapped in {"awaiting_physical_review", "failed", "cancelled"},
+                "live_device_checked": False}
+    finally:
+        if own:
+            client.close()
+
+
 def reconcile(pid, jid, client=None):
     jd = core.job_path(pid, jid)
     receipt = core.read_json(jd / "dispatch.json", {})
@@ -479,6 +556,9 @@ def reconcile(pid, jid, client=None):
         from . import native
         return native.reconcile(pid, jid, client)
     if not receipt.get("queue_id"):
+        job = core.read_json(jd / "job.json", {})
+        if job.get("execution_origin") == "external_studio_observed":
+            return _reconcile_external_archive(pid, jid, jd, job, client)
         return {"state": "unknown", "message": "No queue ID available; manually inspect Bambuddy before retrying", "receipt": receipt}
     own = client is None
     client = client or Client()
@@ -544,7 +624,10 @@ def reconcile_active_jobs(client_factory=None):
             for path in (p / "Print").glob("*/job.json"):
                 job = core.read_json(path, {})
                 receipt = core.read_json(path.parent / "dispatch.json", {})
-                if job.get("state") in ACTIVE_JOB_STATES and (type(receipt.get("queue_id")) is int or receipt.get("transport") in {"bambu_native", "bambu_studio"}):
+                if job.get("state") in ACTIVE_JOB_STATES and (
+                        type(receipt.get("queue_id")) is int
+                        or receipt.get("transport") in {"bambu_native", "bambu_studio"}
+                        or job.get("execution_origin") == "external_studio_observed"):
                     candidates.append((project["id"], job, path))
         if not candidates:
             return outcomes

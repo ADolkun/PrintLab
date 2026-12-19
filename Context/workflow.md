@@ -1,35 +1,61 @@
-# 从想法到实物
+# From an idea to a physical object
 
-## 接手与需求
+## Handoff and requirements
 
-先读本机偏好、设备卡和目标项目交接。执行 `printlab context`，读取当前材料。每件作品使用稳定项目 ID。将用途、实测尺寸、已有配件、受保护的接口、外观要求和验收条件写入 `brief.md`，选择与变更写入 `decisions.md`。
+Read local preferences, the device card and the target project's latest handoff. Run `printlab context` and read current materials. Each object uses a stable project ID. Record purpose, measured dimensions, available accessories, protected interfaces, appearance and acceptance criteria in `brief.md`; record choices and changes in `decisions.md`.
 
-用户决定制作后，用 `printlab shop confirm / sync` 把非打印配件汇入共享购物清单。核对规格、数量、库存和作者说明。实际购买由使用者决定。
+After the user chooses to make the object, use `printlab shop confirm / sync` to collect nonprinted components in the shared shopping list. Check specifications, quantities, stock and the author's instructions. The user decides purchases.
 
-## 外形与空间解释
+## Choose a track
 
-新外形先生成几款单张方案，用户选定一款，再围绕同款生成四套正、右、俯三视图，选择一整套。记录图片、hash、提示词、用户选择与关键特征。三视图不一致时先修正，必要时用低细节空间草稿解释遮挡。详见 `image-to-print.md`。
+Select the simplest track that meets the requirements; record it in the project's brief or decisions. The tracks share the same project, revision, review and printing records.
 
-## 实际建模
+| Track | Use when | Preparation |
+| --- | --- | --- |
+| A — Functional CAD | Dimensions, mating interfaces or structural function determine the part | Confirm measurements, model the functional geometry, then show actual views and critical dimensions. AI concepts and four concept-view sets are unnecessary. |
+| B — Appearance and remix | The user is choosing a new shape or changing an existing model's appearance | Follow `image-to-print.md`: choose a shape and a spatial interpretation, or explicitly choose its function-first alternative. Protect required interfaces independently. |
+| C — Existing model | An external model will be used without geometry changes | Archive the original with its hash, source, author and known license; register the project and a controlled revision, then inspect it using the actual device/material configuration. No new concept selection is needed. |
 
-Text-to-CAD/build123d 适合参数化结构与接口，现有 CadQuery 源继续使用，Blender 适合有机曲面。用实际实体导出三视图并对照目标。未知尺寸注明假设，关键配合先核对。通过选择图只能确认目标外形。
+Continue a project's confirmed choices. A small dimensional or color adjustment does not automatically require another complete concept round; reassess the geometry, appearance and checks it actually affects. Source models, reference photos and generated concepts have different roles and should be labeled accordingly.
 
-保留主脚本、参数、输入、来源、毫米单位和导出记录。试模与成品调用相同接口几何。变更共享参数后重建受影响文件。详见 `cad-master-design.md`。
+## Shape and spatial interpretation
 
-## 配色与最终制作
+For track B's standard route, generate comparable single-image concepts. The user selects one; then provide four sets of front, right and top views of that same design and let the user select a complete set. Save images, hashes, prompts, choices and key features. Resolve inconsistent views before proceeding. A low-detail spatial draft can clarify occlusion when needed. The optional function-first route validates interfaces before applying a confirmed style card; its explicit concept-view waiver never waives actual-model review. See `image-to-print.md`.
 
-读当前耗材和实际装槽状态，结合用户选择安排配色、分件和表面质感。评估摆放、支撑接触层、换色、喷嘴分工与总耗时。对有希望的方案实际切片比较，再选择。详见 `x2d-final-review.md`。
+## Actual modeling
 
-输出可编辑源、几何 3MF、正式 Bambu 工程、切片包及来源记录，准确标注每份文件用途。Bambu 配置从使用者本机安装的官方 Studio 读取，按当前机型、喷嘴、打印板、材料和 AMS 对应检查。
+Text-to-CAD/build123d can support parametric structures and interfaces; continue existing CadQuery sources, and use Blender where appropriate for organic surfaces. Export views from real geometry and compare them with the selected target. Label assumed dimensions and check critical fits first. Selecting an image confirms the intended appearance only.
 
-## 准备与打印
+Retain the master script, parameters, inputs, sources, millimeter units and export records. Test pieces and finished parts use the same interface geometry. Rebuild affected outputs after changing shared parameters. See `cad-master-design.md`.
 
-暂时不打印的任务可以加入待打印列表，记录使用的版本、材料、配件、预计时间和用量。启动前核对设备实时状态与已有任务，得到当前具体任务确认及有效清板事实。批准绑定文件 SHA、设备与材料映射，变更时重新核对。首版保留原系统 30 分钟清板/批准检查。
+## Existing originals and display assets
 
-官方 Studio 使用同一个 PrintLab 任务记录，预检、预约一次发送、点击发送、读回唯一任务名。助手只在支持的机型与界面范围内执行，发送结果不明先对账。每盘结束后完成实体取件与清板，再处理下一盘。详见 `official-studio-dispatch.md` 与 `docs/PRINTING.md`。
+Archive downloaded models by content hash, verify the copy and preserve the original download. Keep multi-file bundles intact. Record the archived path, SHA-256, source URL, author, version and known license under the project's `Sources/`; unknown provenance remains unknown. Use `printlab archive-models --source DIRECTORY` and its current `--help`, rather than assuming a fixed downloads or workspace path.
 
-## 实物反馈与接续
+`printlab ingest-model --help` imports STEP/STL/3MF geometry into a new revision and creates mesh checks, a GLB and real-model previews. **This is a geometry import:** it combines imported meshes and creates a geometry-only 3MF. It does not preserve an author's editable object/color assignments, material profiles, modifiers, plate layout or sliced G-code. Preserve the full original separately and use the controlled editable-project route when those features must be retained. STEP/STL dimensions must be checked; import success is not proof of the intended units or fit.
 
-分别记录发送、设备运行、实际出料、首层、机器完成和实物验收。实物检查涵盖尺寸、装配、手感、强度、支撑拆除和成形缺陷。用户反馈关联具体版本和材料，保留失败件的原因与不确定性。
+Before final slicing or prepared registration, ensure `Exports/vNNN/model.glb` and `Preview/vNNN/cover.png` are present and usable for the current version. Missing display assets may be derived from that version's frozen geometry; do not replace existing model or slice bytes. Verify the displayed geometry and orientation. File existence/nonzero size alone does not prove that a preview matches the source or that an external dashboard loaded it.
 
-耗材余量使用设备报告、库存估算或实称数据，并注明来源。软件报告 100% 不代表实际满卷。每次会话写交接，后续继续同一项目。
+## Colors and final manufacture
+
+During design, read `printlab colors get PROJECT_ID` before proposing materials. Use the [design colors protocol](../docs/DESIGN_COLORS.md) and the workspace's `colors_*` MCP tools or CLI to define concept parts, propose inventory-based palettes and reread the user's confirmed design. Preserve named mesh nodes and recheck after geometry changes. A color confirmation does not authorize printing.
+
+Read current materials and actual loaded slots. Plan colors, part splits and surfaces using the user's choices. Show color choices on the actual model where possible; identify material names, colors and loaded/unloaded status. Evaluate orientation, support contact and removal access, color changes, nozzle roles and total time. Actually slice promising alternatives before choosing. See `x2d-final-review.md`.
+
+Deliver editable sources, geometry 3MF, the official Bambu project, sliced package and source records, clearly identifying each file's purpose. Read Bambu profiles from the user's installed official Studio and check the actual printer, nozzle, plate, material and AMS mapping. A generic material family does not establish the identity of a specialized support material.
+
+## Preparation and printing
+
+All tracks reach a controlled `J...` task through `printlab slice`; a model, import or preview is not a ready-to-send slice. Tasks that are not yet being printed may enter the prepared list with their version, materials, accessories, estimated time and usage. Before starting, check live device state and existing tasks, obtain approval for the specific job and confirm the plate is currently clear. Approval binds the file SHA, device and material mapping; changes require rechecking. The existing 30-minute plate-clear/approval checks remain in effect.
+
+Use `printlab dispatch-plan --help` to assess the actual machine, feeding route and user permission choices. Preserve existing account/cloud features unless the user chooses a different mode. Route advice and tool availability are not live printing readiness. The native workbench route currently targets X2D with a separately installed, hash-locked helper/toolchain and supported device/firmware. The public package does not bundle that private native toolchain; missing dependencies block native sending. Its presence is not a promise of native sending on every printer.
+
+Official Studio and supported native/queue routes use the same task binding, approval and single-dispatch records. For Studio, diagnose support before opening or controlling windows; see `official-studio-dispatch.md`. Reconcile unknown upload, queue or send results before retrying or switching routes. After each plate, physically remove the part and clear the plate before continuing. See `docs/PRINTING.md` from the workspace root.
+
+## Physical feedback and continuation
+
+Record sending, device activity, actual extrusion, first layer, machine completion and physical acceptance separately. Inspect dimensions, assembly, feel, strength, support removal and defects. Associate user feedback with the actual version and material; preserve failed-part causes and uncertainty.
+
+Material remaining may come from device reports, inventory estimates or weighing; identify the source. A software value of 100% does not establish a full physical spool. Implausible jumps or conflicting usage records require verification before treating the supply as sufficient. Do not silently convert unknown quantity into a measured amount.
+
+Save a handoff every session and continue the same project. Share portable lessons with conditions and uncertainty as described in `lessons.md`; retain personal taste, exact machine recipes and private records locally.

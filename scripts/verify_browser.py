@@ -14,9 +14,174 @@ import tempfile
 import time
 import urllib.request
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parent.parent
+
+
+def verify_project_creation(page, base, workspace, output):
+    """Only exercise the local disposable workspace. Drop one committed response."""
+    page.goto(base + '/#/overview')
+    page.get_by_role('button', name='新想法', exact=True).click()
+    dialog = page.get_by_role('dialog', name='让一个想法开始')
+    name = dialog.get_by_label('想做什么')
+    expect(name).to_be_focused()
+    create = dialog.get_by_role('button', name='创建项目', exact=True)
+    expect(create).to_be_disabled()
+    name.fill('桌面花瓶 Vase')
+    dialog.get_by_label('它要解决什么问题').fill('插花')
+    dialog.get_by_label('已知尺寸或参考').fill('高度 160 mm')
+    # Avoid modifying the system clipboard while checking both copy paths.
+    page.evaluate("""Object.defineProperty(navigator, 'clipboard', {
+        configurable:true, value:{writeText:async text => {window.copiedText = text}}
+    })""")
+    before = set((workspace / 'Project').glob('P*-*'))
+    for label, kind in [('实用品', 'functional'), ('造型', 'sculpture')]:
+        dialog.get_by_role('radio', name=label).check()
+        dialog.get_by_role('button', name='复制需求到对话').click()
+        expect(dialog.get_by_role('button', name='已复制，回到对话粘贴')).to_be_visible()
+        prompt = page.evaluate('window.copiedText')
+        assert '--kind ' + kind in prompt and '高度 160 mm' in prompt
+    assert set((workspace / 'Project').glob('P*-*')) == before
+    page.screenshot(path=str(output / 'project-create.png'), animations='disabled')
+
+    attempts = []
+
+    def lose_response(route):
+        if route.request.method != 'POST':
+            return route.continue_()
+        attempts.append(route.request.post_data_json)
+        if len(attempts) == 1:
+            response = route.fetch()
+            assert response.status == 201
+            return route.abort()
+        if len(attempts) == 2:
+            return route.abort()
+        return route.continue_()
+
+    endpoint = base + '/api/projects'
+    page.route(endpoint, lose_response)
+    create.click()
+    alert = dialog.get_by_role('alert')
+    expect(alert).to_contain_text('未收到保存结果')
+    retry = dialog.get_by_role('button', name='重新连接并重试')
+    retry.click()
+    expect(alert).to_contain_text('未收到保存结果')
+    page.reload()
+    expect(name).to_have_value('桌面花瓶 Vase')
+    expect(dialog.get_by_role('radio', name='造型')).to_be_checked()
+    assert len(attempts) == 2
+    desktop = page.viewport_size
+    page.set_viewport_size({'width': 320, 'height': 640})
+    assert dialog.evaluate('el => el.scrollWidth <= el.clientWidth')
+    retry.scroll_into_view_if_needed()
+    page.screenshot(path=str(output / 'project-retry-mobile.png'), animations='disabled')
+    retry.click()
+    expect(dialog).not_to_be_visible()
+    expect(page.get_by_role('heading', level=1, name='桌面花瓶 Vase', exact=True)).to_be_visible()
+    page.unroute(endpoint, lose_response)
+    assert len(attempts) == 3 and attempts[0] == attempts[1] == attempts[2], attempts
+    saved, = set((workspace / 'Project').glob('P*-*')) - before
+    data = json.loads((saved / 'project.json').read_text(encoding='utf-8'))
+    assert data['kind'] == 'sculpture' and page.url.endswith('/projects/' + data['id'])
+    assert data['creation_request']['id'] == attempts[0]['request_id']
+    assert '高度 160 mm' in (saved / 'brief.md').read_text(encoding='utf-8')
+    assert not list((saved / 'Print').iterdir())
+    assert page.evaluate("sessionStorage.getItem('printlab-pending-project-v1')") is None
+    page.set_viewport_size(desktop)
+    page.goto(base + '/#/projects')
+    page.get_by_role('button', name='新想法', exact=True).click()
+    expect(name).to_have_value('')
+    name.fill('---')
+    create.click()
+    expect(dialog.get_by_role('alert')).to_contain_text('文字或数字')
+    assert page.evaluate("sessionStorage.getItem('printlab-pending-project-v1')") is None
+    name.fill('普通挂钩')
+    page.evaluate("Object.defineProperty(navigator, 'clipboard', {configurable:true, value:null})")
+    dialog.get_by_role('button', name='复制需求到对话').click()
+    assert '--kind functional' in dialog.get_by_label('复制下面的内容到对话').input_value()
+    create.click()
+    expect(page.get_by_role('heading', level=1, name='普通挂钩', exact=True)).to_be_visible()
+    second, = set((workspace / 'Project').glob('P*-*')) - before - {saved}
+    assert json.loads((second / 'project.json').read_text(encoding='utf-8'))['kind'] == 'functional'
+    assert not list((second / 'Print').iterdir())
+
+    # Try design colors before connecting a printer.
+    page.get_by_role('link', name='设计配色').click()
+    swatches = page.locator('.cs-swatch')
+    expect(swatches).to_have_count(12)
+    swatches.first.click()
+    page.get_by_role('button', name='确认配色', exact=True).click()
+    expect(page.get_by_role('button', name='已确认', exact=True)).to_be_disabled()
+    swatches.nth(1).click()
+    restore = page.get_by_role('button', name='还原已确认配色')
+    expect(restore).to_be_visible()
+    page.reload()
+    restore.click()
+    expect(swatches.first).to_have_attribute('aria-pressed', 'true')
+    expect(page.get_by_role('button', name='已确认', exact=True)).to_be_disabled()
+    book = json.loads((second / 'Review/colors.json').read_text(encoding='utf-8'))
+    design = book['versions'][book['last']]
+    assert design['assignments'] == design['confirmed']['assignments']
+    assert not list((second / 'Print').iterdir())
+    page.screenshot(path=str(output / 'design-colors.png'), animations='disabled')
+
+
+def verify_project_deletion(page, base, workspace, project, sibling, output):
+    def directory(item):
+        return workspace / 'Project' / f"{item['id']}-{item['slug']}"
+
+    target = directory(project)
+    original = workspace / 'original.stl'
+    original.write_bytes(b'solid original\nendsolid original\n')
+    imported = target / 'Sources' / 'project-only-copy.stl'
+    shutil.copyfile(original, imported)
+    source = original.read_bytes()
+    sibling_metadata = directory(sibling) / 'project.json'
+    sibling_before = sibling_metadata.read_bytes()
+
+    page.goto(base + '/#/projects')
+    page.get_by_role('heading', name=project['name'], exact=True).click()
+    delete = page.get_by_role('button', name='删除项目', exact=True)
+    delete.click()
+    dialog = page.get_by_role('dialog')
+    expect(dialog).to_contain_text(project['name'])
+    expect(dialog).to_contain_text(project['id'])
+    cancel = dialog.get_by_role('button', name='取消', exact=True)
+    expect(cancel).to_be_focused()
+    dialog.screenshot(path=str(output / 'delete-project-confirmation.png'), animations='disabled')
+    cancel.click()
+    expect(dialog).not_to_be_visible()
+    assert imported.read_bytes() == source
+
+    desktop = page.viewport_size
+    page.set_viewport_size({'width': 390, 'height': 844})
+    # Emulate another local tab already checking a job. No printer is configured.
+    operation = workspace / 'Runtime/workbench/operations' / ('a' * 32 + '.json')
+    operation.parent.mkdir(parents=True, exist_ok=True)
+    operation.write_text(json.dumps({'project_id': project['id'], 'state': 'checking'}),
+                         encoding='utf-8')
+    delete.click()
+    confirm = dialog.get_by_role('button', name='永久删除', exact=True)
+    confirm.click()
+    expect(dialog.get_by_role('alert')).to_contain_text('暂时无法删除')
+    assert imported.read_bytes() == source
+    operation.unlink()
+    confirm.click()
+    page.wait_for_url(base + '/#/projects')
+    expect(page.get_by_role('status')).to_contain_text(project['name'])
+    sibling_card = page.get_by_role('heading', name=sibling['name'], exact=True)
+    target_card = page.get_by_role('heading', name=project['name'], exact=True)
+    expect(sibling_card).to_be_visible()
+    expect(target_card).to_have_count(0)
+    assert not target.exists()
+    assert not list(workspace.rglob(imported.name)), 'Project source still on disk'
+    assert original.read_bytes() == source
+    assert sibling_metadata.read_bytes() == sibling_before
+    page.reload()
+    expect(sibling_card).to_be_visible()
+    expect(target_card).to_have_count(0)
+    page.set_viewport_size(desktop)
 
 
 def main():
@@ -26,6 +191,10 @@ def main():
         workspace = Path(temporary).resolve()
         for name in ('Context', 'config', 'Templates'):
             shutil.copytree(ROOT / name, workspace / name)
+        for name in ('profile.md', 'taste.md', 'team.md', 'agent-policy.json'):
+            target = workspace / 'Context' / name
+            if not target.exists():
+                target.write_text((workspace / 'config' / (name + '.example')).read_text(encoding='utf-8'), encoding='utf-8')
         (workspace / 'Harness/studio').mkdir(parents=True)
         shutil.copytree(ROOT / 'Harness/studio/dist', workspace / 'Harness/studio/dist')
         shutil.copy2(ROOT / 'AGENTS.md', workspace / 'AGENTS.md')
@@ -35,6 +204,8 @@ def main():
         created = subprocess.check_output([*command, 'new', 'Windows 中文工作流验收',
                                           '--brief', '验证用途与尺寸记录'], env=environment)
         project = json.loads(created)
+        disposable = json.loads(subprocess.check_output(
+            [*command, 'new', '待删除的临时作品'], env=environment))
         # Synthetic recovered images exercise the real document route and Gallery rendering.
         preview_dir = workspace / 'Library/References/PrintHistory/CloudPreviews'
         preview_dir.mkdir(parents=True)
@@ -105,10 +276,11 @@ def main():
                 page.get_by_role('heading', name='Windows 中文工作流验收', exact=True).wait_for()
                 assert '验证用途与尺寸记录' in page.locator('main').inner_text()
                 page.screenshot(path=str(output / 'project-desktop.png'), full_page=True, animations='disabled')
+                verify_project_deletion(page, base, workspace, disposable, project, output)
+                verify_project_creation(page, base, workspace, output)
                 page.goto(base + '/#/prepared')
-                if sys.platform == 'win32':
-                    page.get_by_role('heading', name='Windows 发送通道').wait_for()
-                    assert page.get_by_role('button', name='启用发送助手', exact=True).count() == 0
+                # An empty shelf has no Studio task and must not ask for desktop permissions.
+                assert page.get_by_role('button', name='启用发送助手', exact=True).count() == 0
                 page.screenshot(path=str(output / 'prepared-desktop.png'), full_page=True, animations='disabled')
                 page.set_viewport_size({'width': 390, 'height': 844})
                 page.goto(base + '/#/onboarding')
@@ -122,6 +294,9 @@ def main():
                 browser.close()
             result = {'ok': True, 'os': platform.platform(), 'python': sys.version,
                       'pages': checked, 'unicode_project': True, 'recovered_preview_images': 3, 'browser_errors': failures,
+                      'project_create': 'copied both kinds, replayed lost response across reload, checked disk',
+                      'design_colors': 'offline swatches, confirm, change, reload, restore, checked disk',
+                      'project_delete': 'cancelled, blocked while busy, confirmed, verified on disk and after reload',
                       'printing': 'synthetic data only'}
             (output / 'browser.json').write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding='utf-8')
             print(json.dumps(result, ensure_ascii=False))

@@ -124,6 +124,16 @@ def project_path(pid: str):
     return p
 
 
+@contextlib.contextmanager
+def project_write_lock(project):
+    """A writer waiting behind deletion must never recreate the project tree."""
+    project_id = project.name.split("-", 1)[0]
+    with lock(project_id):
+        if project_path(project_id) != project or read_json(project / "project.json", {}).get("id") != project_id:
+            raise WorkflowError("The selected project changed before writing")
+        yield project_id
+
+
 def public_project_file(pid, rel):
     p = project_path(pid)
     first = Path(rel).parts[0] if Path(rel).parts else ""
@@ -232,48 +242,119 @@ def detail(pid):
     return data
 
 
-def new_project(name, kind="functional", brief="", summary_text=""):
+def project_id_floor():
+    path = safe_path(ROOT, "Project/.id-high-water.json", require_file=False)
+    value = read_json(path, 0)
+    if type(value) is not int or value < 0:
+        raise WorkflowError("Project ID counter is invalid")
+    return value
+
+
+def reserve_project_id(number):
+    # Caller holds the workflow lock across allocation or deletion.
+    if number > project_id_floor():
+        write_json(ROOT / "Project/.id-high-water.json", number)
+
+
+def _project_folders(base):
+    """Reserve IDs on disk even when a project's gallery summary cannot load."""
+    folders = {}
+    for folder in base.iterdir():
+        match = re.match(r"P([0-9]{3,})-", folder.name, re.IGNORECASE)
+        if not match or not (folder.is_symlink() or folder.is_dir()):
+            continue
+        number = int(match.group(1))
+        if number in folders:
+            raise WorkflowError(f"Multiple folders use P{number:03}. Resolve the duplicate project ID first.")
+        folders[number] = folder
+    return folders
+
+
+def new_project(name, kind="functional", brief="", summary_text="", *, request_id=None):
     if kind not in {"functional", "sculpture"}:
         raise WorkflowError("Invalid project kind")
     slug = re.sub(r"[^\w\-\u4e00-\u9fff]+", "-", name.strip()).strip("-_")[:64]
     if not slug:
         raise WorkflowError("Project name required")
     with lock():
-        ids = [int(p["id"][1:]) for p in list_projects()]
-        pid = f"P{max(ids, default=0) + 1:03}"
-        p = ROOT / "Project" / f"{pid}-{slug}"
-        p.mkdir(parents=True, exist_ok=False)
-        for d in PROJECT_DIRS:
-            (p / d).mkdir()
-        stamp = now()
-        data = {"id": pid, "name": name, "slug": slug, "status": "designing", "kind": kind,
-                "created_at": stamp, "updated_at": stamp, "current_revision": None,
-                "bambuddy_project_id": None, "summary": summary_text, "latest_session": "Sessions/handoff.md"}
-        write_json(p / "project.json", data)
-        template = ROOT / "Templates/Project"
-        for source in template.rglob("*.md"):
-            rel = source.relative_to(template)
-            if rel.as_posix() not in {"brief.md", "decisions.md"} and rel.parts[0] not in PROJECT_DIRS:
-                continue
-            text = safe_path(template, rel.as_posix()).read_text(encoding="utf-8").replace("{{project_name}}", name)
-            target = p / rel
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
-        if not (p / "brief.md").exists():
-            (p / "brief.md").write_text(f"# {name}\n\n待补充：用途、实测尺寸、材料与完成标准。\n", encoding="utf-8")
-        if brief:
-            with (p / "brief.md").open("a") as f:
-                f.write("\n## 初始需求\n\n" + brief + "\n")
-        if not (p / "decisions.md").exists():
-            (p / "decisions.md").write_text("# 已确认决定\n\n尚无设计或打印批准。\n", encoding="utf-8")
-        (p / "Sessions" / "handoff.md").write_text("# 接手\n\n已建立项目。尚未建模、切片或批准打印。下一步：补齐需求。\n", encoding="utf-8")
-        choice_example = template / "Review/taste-choice.example.json"
-        if choice_example.is_file():
-            write_json(p / "Review/taste-choice.example.json", read_json(safe_path(template, "Review/taste-choice.example.json")))
-        publication_template = template / "Review/Publication/record.json"
-        if publication_template.is_file():
-            write_json(p / "Review/Publication/record.json", read_json(safe_path(template, "Review/Publication/record.json")))
+        base = safe_path(ROOT, "Project", require_file=False)
+        base.mkdir(parents=True, exist_ok=True)
+        folders = _project_folders(base)
+        creation = None
+        if request_id:
+            # A browser may lose the response after the project reaches disk.
+            # Replay the same save without allocating a second project ID.
+            payload = json.dumps([name, kind, brief, summary_text]).encode("utf-8")
+            creation = {"id": request_id, "sha256": hashlib.sha256(payload).hexdigest()}
+            for folder in folders.values():
+                metadata = folder / "project.json"
+                if folder.is_symlink() or metadata.is_symlink() or metadata.resolve() != metadata:
+                    continue
+                project = read_json(metadata, {})
+                if not isinstance(project, dict):
+                    raise WorkflowError("Invalid project metadata. Check Projects.")
+                previous = project.get("creation_request")
+                if isinstance(previous, dict) and previous.get("id") == request_id:
+                    if previous != creation:
+                        raise WorkflowError("This request already saved a different project brief. Check Projects.")
+                    if project.get("id") != folder.name.split("-", 1)[0]:
+                        raise WorkflowError("The saved project ID differs from its folder. Check Projects.")
+                    return project
+        number = max(project_id_floor(), max(folders, default=0)) + 1
+        pid = f"P{number:03}"
+        destination = base / f"{pid}-{slug}"
+        if destination.exists() or destination.is_symlink():
+            raise WorkflowError("The new project folder already exists. Check Projects.")
+        # Publish only complete projects. A failed template copy leaves no
+        # partial record for the gallery or the next CLI invocation to read.
+        with tempfile.TemporaryDirectory(prefix=".creating-", dir=base) as stage:
+            folder = Path(stage) / "project"
+            folder.mkdir()
+            data = _initialize_project(folder, pid, name, slug, kind, brief, summary_text, creation)
+            folder.rename(destination)
         return data
+
+
+def _initialize_project(p, pid, name, slug, kind, brief, summary_text, creation):
+    for d in PROJECT_DIRS:
+        (p / d).mkdir()
+    stamp = now()
+    data = {"id": pid, "name": name, "slug": slug, "status": "designing", "kind": kind,
+            "created_at": stamp, "updated_at": stamp, "current_revision": None,
+            "bambuddy_project_id": None, "summary": summary_text, "latest_session": "Sessions/handoff.md"}
+    if creation:
+        data["creation_request"] = creation
+    write_json(p / "project.json", data)
+    template = ROOT / "Templates/Project"
+    for source in template.rglob("*.md"):
+        rel = source.relative_to(template)
+        if rel.as_posix() not in {"brief.md", "decisions.md"} and rel.parts[0] not in PROJECT_DIRS:
+            continue
+        text = safe_path(template, rel.as_posix()).read_text(encoding="utf-8").replace("{{project_name}}", name)
+        target = p / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    if not (p / "brief.md").exists():
+        (p / "brief.md").write_text(f"# {name}\n\nRecord the intended use, measured dimensions, materials, and acceptance criteria.\n", encoding="utf-8")
+    if brief:
+        path = p / "brief.md"
+        template_text = path.read_text(encoding="utf-8")
+        title, _, rest = template_text.partition("\n")
+        if not title.startswith("# "):
+            # Preserve custom front matter and heading-free templates.
+            title, rest = template_text, ""
+        rest = rest.lstrip("\n")
+        path.write_text(f"{title}\n\n## Initial Requirements\n\n{brief}\n\n{rest}", encoding="utf-8")
+    if not (p / "decisions.md").exists():
+        (p / "decisions.md").write_text("# Confirmed Decisions\n\nDesign and print approvals are pending.\n", encoding="utf-8")
+    (p / "Sessions" / "handoff.md").write_text("# Initial Handoff\n\nProject created. Confirm the requirements before modeling, slicing, and requesting print approval.\n", encoding="utf-8")
+    choice_example = template / "Review/taste-choice.example.json"
+    if choice_example.is_file():
+        write_json(p / "Review/taste-choice.example.json", read_json(safe_path(template, "Review/taste-choice.example.json")))
+    publication_template = template / "Review/Publication/record.json"
+    if publication_template.is_file():
+        write_json(p / "Review/Publication/record.json", read_json(safe_path(template, "Review/Publication/record.json")))
+    return data
 
 
 def context(pid=None):
@@ -308,6 +389,10 @@ def context(pid=None):
     result['onboarding'] = onboarding.view(inventory=result['materials'])
     from . import taste
     result["taste"] = taste.summary(pid)
+    if pid and safe_path(p, 'Review/colors.json', require_file=False).is_file():
+        from . import colors
+        design_colors = colors.get(pid, with_palette=False)
+        result['colors'] = {k:v for k,v in design_colors.items() if k != 'history'}
     for p in paths:
         rel = p.relative_to(ROOT).as_posix()
         if p.is_file():
@@ -346,12 +431,12 @@ def build(pid, revision, engine):
     envelope = constraints.build_envelope(pid)
     command = [python, str(Path(__file__).resolve().parents[1] / "build_model.py"), "--project", str(p),
                "--revision", revision, "--engine", engine, '--build-envelope', json.dumps(envelope)]
-    with lock(read_json(p / "project.json")["id"]):
+    with project_write_lock(p) as project_id:
         if out.exists():
             raise WorkflowError("Built revisions are immutable; create a new revision")
         result = subprocess.run(command, capture_output=True, text=True, timeout=600,
                                 env={**os.environ, 'PRINTLAB_ROOT': str(ROOT)})
-        evidence = ROOT / "Runtime/evidence" / f"{pid}-{revision}-build.log"
+        evidence = ROOT / "Runtime/evidence" / f"{project_id}-{revision}-build.log"
         evidence.parent.mkdir(parents=True, exist_ok=True)
         evidence.write_text(result.stdout + "\n" + result.stderr, encoding="utf-8")
         if result.returncode != 0 or not out.exists():
@@ -494,6 +579,8 @@ def slice_project(pid, machine, process, filaments, revision=None, plate=1, mapp
     if manifest.get("verified") is not True or not manifest.get("checks") or any(v is not True for v in manifest["checks"].values()):
         raise WorkflowError("Slice requires a verified build with passing checks")
     validate_build_lineage(p, revision, manifest)
+    from . import ingest
+    ingest.require_preview(p, revision)
     input_inspection = None
     if preserve_layout and input_3mf is None:
         raise WorkflowError("Preserving layout requires a manifest-bound controlled 3MF")
@@ -545,7 +632,7 @@ def slice_project(pid, machine, process, filaments, revision=None, plate=1, mapp
     slicer = config().get("slicer_path", platforms.tool_defaults()["slicer_path"])
     if not Path(slicer).is_file():
         raise WorkflowError("Bambu Studio executable not available")
-    with lock(read_json(p / "project.json")["id"]):
+    with project_write_lock(p):
         validate_build_lineage(p, revision, manifest)
         jid = "J" + dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:6]
         jd = p / "Print" / jid
@@ -719,6 +806,17 @@ def approve(pid, jid, confirmation="", plate_clear=False, confirmation_event_id=
         return receipt
 
 
+def has_terminal_observation(directory, receipt):
+    observation = read_json(directory / "observation.json", {})
+    queue = observation.get("queue", {})
+    if (receipt.get("queue_id") is not None and queue.get("id") == receipt["queue_id"]
+            and queue.get("status") in {"failed", "cancelled", "completed"}):
+        return True
+    native = read_json(directory / "native-observation.json", {})
+    return (native.get("matching_task") is True and native.get("fresh") is True
+            and native.get("device", {}).get("state") in {"FAILED", "FINISH", "CANCELLED"})
+
+
 def retry_job(pid, jid, note, mapping=None):
     """Prepare a new attempt from exact sliced bytes; never approves or submits."""
     if not isinstance(note, str) or not note.strip():
@@ -738,16 +836,8 @@ def retry_job(pid, jid, note, mapping=None):
                 if read_json(path, {}).get("state") in active:
                     raise WorkflowError("Another active or uncertain attempt must be reconciled before preparing a retry")
         receipt = read_json(old_dir / "dispatch.json", {})
-        if receipt.get("state") == "unknown":
-            observation = read_json(old_dir / "observation.json", {})
-            native_observation = read_json(old_dir / "native-observation.json", {})
-            queue = observation.get("queue", {})
-            queue_failed = (receipt.get("queue_id") is not None and queue.get("id") == receipt["queue_id"]
-                            and queue.get("status") in {"failed", "cancelled", "completed"})
-            native_finished = (native_observation.get("matching_task") is True and native_observation.get("fresh") is True
-                               and native_observation.get("device", {}).get("state") in {"FAILED", "FINISH", "CANCELLED"})
-            if not queue_failed and not native_finished:
-                raise WorkflowError("Unknown dispatch has no matching terminal observation; no retry prepared")
+        if receipt.get("state") == "unknown" and not has_terminal_observation(old_dir, receipt):
+            raise WorkflowError("Unknown dispatch has no matching terminal observation; no retry prepared")
         original_fingerprint = job_fingerprint(p, old_dir, old)
         from . import slicer_guard
         slicer_guard.assert_safe_archive(safe_path(old_dir, old['artifact']), old.get('plate', 1))
@@ -790,8 +880,8 @@ def review(pid, note, outcome):
         raise WorkflowError("Review outcome must be passed, failed, or needs_changes")
     if not note.strip():
         raise WorkflowError("A physical review note is required")
-    with lock(pid):
-        p = project_path(pid)
+    p = project_path(pid)
+    with project_write_lock(p):
         data = read_json(p / "project.json")
         if data.get("status") == "archived":
             raise WorkflowError("Archived projects remain archived; explicitly reopen before review")
@@ -810,7 +900,7 @@ def handoff(pid, note):
     if not note.strip():
         raise WorkflowError("Handoff text is required")
     p = project_path(pid)
-    with lock(read_json(p / "project.json")["id"]):
+    with project_write_lock(p):
         stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S") + "-" + uuid.uuid4().hex[:8]
         path = p / "Sessions" / f"{stamp}.md"
         with path.open("x", encoding="utf-8") as f:
