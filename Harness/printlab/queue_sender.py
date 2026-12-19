@@ -12,7 +12,9 @@ def capability(report):
         blockers.append('当前队列按钮适配 A1、A1 mini、P1S 和 X1 Carbon 的 AMS 路线')
     if job.get('mapping', {}).get('transport') != 'bambuddy_queue':
         blockers.append('任务尚未明确绑定 Bambuddy 队列通道')
-    if report.get('device', {}).get('state') != 'IDLE':
+    # FINISH is allowed here because start() requires the plate-clear confirmation and records the
+    # approval before dispatch; bambuddy.preflight then rejects it unless that approval is fresh.
+    if report.get('device', {}).get('state') not in {'IDLE', 'FINISH'}:
         blockers.append('队列通道需要设备就绪为 IDLE；请核对上一盘与设备状态')
     if report.get('transport', {}).get('sdcard') is not True:
         blockers.append('设备未报告可用存储卡，文件传输条件待核对')

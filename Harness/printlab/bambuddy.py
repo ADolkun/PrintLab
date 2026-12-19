@@ -165,7 +165,7 @@ def reported_trays(status):
     return trays
 
 
-def validate_ready(status, mapping, *, cleared_finished=False, cancelled_reprint=None, printer_model=None):
+def validate_ready(status, mapping, *, cleared_finished=False, finish_plate_cleared=False, cancelled_reprint=None, cancelled_queue=None, printer_model=None):
     from .machine_profiles import single_nozzle_model
     single_nozzle = single_nozzle_model(printer_model)
     if status.get("connected") is not True:
@@ -179,7 +179,10 @@ def validate_ready(status, mapping, *, cleared_finished=False, cancelled_reprint
             'Inspect the cancelled-task end screen on the printer, then read back its state; '
             'Bambuddy clear-plate only releases its queue and cannot reset FAILED. No resend was made.'
         )
-    if status.get("state") != "IDLE" and not (cleared_finished and status.get("state") == "FINISH") and not verified_cancel:
+    finish_ok = (cleared_finished or finish_plate_cleared) and status.get("state") == "FINISH"
+    queue_cancel_ok = (not cleared_finished and bool(cancelled_queue) and status.get("state") == "FAILED"
+                       and status.get("current_print") == cancelled_queue["previousJob"])
+    if status.get("state") != "IDLE" and not finish_ok and not verified_cancel and not queue_cancel_ok:
         raise core.WorkflowError("Printer must report IDLE; inspect and clear its plate in Bambuddy first")
     if status.get("awaiting_plate_clear") and not cleared_finished:
         raise core.WorkflowError("Bambuddy still requires plate-clear acknowledgment")
@@ -386,7 +389,11 @@ def preflight(p, jd, job, approval, client, *, native=False, official=False):
         raise core.WorkflowError('Official route is not bound to approval')
     from . import cancelled_transition
     cancelled_reprint = cancelled_transition.clearance(p, jd, job, approval) if native else None
-    validate_ready(status, job["mapping"], cleared_finished=native or official, cancelled_reprint=cancelled_reprint,
+    cancelled_queue = None if native or official else cancelled_transition.queue_clearance(job, approval, status)
+    # The approval checks above already require a fresh plate-clear for this exact job, so a P1S
+    # stuck in FINISH is dispatchable; awaiting_plate_clear stays strict for the queue route.
+    validate_ready(status, job["mapping"], cleared_finished=native or official, finish_plate_cleared=True,
+                   cancelled_reprint=cancelled_reprint, cancelled_queue=cancelled_queue,
                    printer_model=job.get('sliced_printer_model'))
     validate_slice_route(jd, job, status)
     if native or official:
@@ -436,7 +443,10 @@ def submit(pid, jid, execute=False, client_factory=None):
                 if any(q.get("id") != item["id"] and q.get("status") in {"pending", "printing"} for q in queue):
                     raise core.WorkflowError("Another task entered the queue while staging")
                 verify_machine_identity(client, job)
-                validate_ready(client.get(f"printers/{job['printer_id']}/status"), job["mapping"],
+                live = client.get(f"printers/{job['printer_id']}/status")
+                from . import cancelled_transition
+                validate_ready(live, job["mapping"], finish_plate_cleared=True,
+                               cancelled_queue=cancelled_transition.queue_clearance(job, approval, live),
                                printer_model=job.get('sliced_printer_model'))
                 if core.job_fingerprint(p, jd, job) != approval["fingerprint"]:
                     raise core.WorkflowError("Approved files changed while staging")

@@ -99,3 +99,39 @@ def matches_live(status, proof):
     if 'fail_reason' in status and status['fail_reason'] not in (0,'0',50348044,'50348044'):
         return False
     return True
+
+
+QUEUE_JOB_ID = re.compile(r'J\d{8}-\d{6}-[0-9a-f]{6}')
+
+
+def _clear_code(value):
+    return value in (0, '0', None)
+
+
+def queue_clearance(job, approval, status):
+    """A P1S keeps reporting FAILED after a stop until the next print starts, even
+    once its end screen is dismissed. Accept that only for a terminal PrintLab queue
+    job on this printer whose plate was confirmed clear after it ended."""
+    old_id = status.get('current_print')
+    if (status.get('state') != 'FAILED' or not isinstance(old_id, str) or not QUEUE_JOB_ID.fullmatch(old_id) or
+            old_id == job['id'] or status.get('hms_errors') != [] or
+            not all(_clear_code(status.get(key)) for key in ('print_error', 'mc_print_error_code', 'fail_reason'))):
+        return None
+    if not approval or approval.get('revoked') or not approval.get('plate_clear') or approval.get('job_id') != job['id']:
+        return None
+    matches = [path for path in (core.ROOT/'Project').glob(f'*/Print/{old_id}/job.json')
+               if not any(part.is_symlink() for part in (path, path.parent, path.parent.parent.parent))]
+    if len(matches) != 1 or not (matches[0].parent/'dispatch.json').is_file():
+        return None
+    old = core.read_json(matches[0], {})
+    if (old.get('id') != old_id or old.get('state') not in {'cancelled', 'failed'} or
+            old.get('printer_id') != job.get('printer_id') or
+            old.get('mapping', {}).get('transport') != 'bambuddy_queue'):
+        return None
+    cleared = approval.get('plate_clear_confirmed_at', approval.get('approved_at'))
+    try:
+        if dt.datetime.fromisoformat(cleared) <= dt.datetime.fromisoformat(old['updated_at']):
+            return None
+    except (KeyError, TypeError, ValueError):
+        return None
+    return {'previousJob': old_id, 'newJobId': job['id'], 'endedAt': old['updated_at'], 'plateClearedAt': cleared}
