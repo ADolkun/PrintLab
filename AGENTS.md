@@ -48,3 +48,30 @@ Sarah 负责设备、材料、故障和配件。Mike 负责工作台、工具和
 ## 既有终端与账号同步
 
 安装先记录使用者正在使用的 Handy、Studio、Bambu Cloud 和 MakerWorld 功能，保留其账号登录、网络模式与现有凭据权限。为 PrintLab 新建专用读取凭据。用户需要云功能时，先说明 LAN Only / Developer Mode 的具体影响并确认所选路线。按 `docs/SYNC_TROUBLESHOOTING.md` 核对历史与收藏的实际来源及覆盖时间，核对原应用功能仍然可用。账号旧历史和 MakerWorld 收藏导入已排除在本轮开发范围外。已有档案缺图时，按 `docs/PREVIEW_RECOVERY.md` 使用 `printlab history-recover`，记录来源和恢复数量。
+
+## Fork 分支与同步（ADolkun/PrintLab）
+
+本仓库是 `AFangTeam/PrintLab` 的公开 fork。保持此流程不变，不在别处另写。
+
+- 远端：`origin` 是 fork（`git@github.com:ADolkun/PrintLab.git`），`upstream` 是原仓库（`https://github.com/AFangTeam/PrintLab.git`）。
+- `main`：`AFangTeam/PrintLab:main` 的干净镜像。不在此开发，也不向此提 fork 的 PR，只做 fast-forward 同步。
+- `printlab`：fork 的默认分支，承载本 fork 的改动。功能分支从它切出，命名 `albert/<主题>`，PR 到 `ADolkun/PrintLab:printlab`。
+- 给原作者的修复：从干净的 `main` 切分支，单独向 `AFangTeam/PrintLab:main` 提 PR。
+
+```bash
+git fetch upstream origin
+git switch main
+git merge --ff-only upstream/main
+git push origin main
+
+git switch printlab
+git pull --ff-only origin printlab
+git switch -c sync-main-into-printlab-YYYYMMDD
+git merge main
+git push -u origin HEAD
+gh pr create --repo ADolkun/PrintLab --base printlab --head sync-main-into-printlab-YYYYMMDD
+```
+
+同步 PR 用 merge commit 合并，不用 squash 或 rebase。每改一个原仓库拥有的文件，下次同步就多一次冲突风险；`git diff --stat upstream/main...HEAD -- <path>` 为空表示该文件仍是原作者的。
+
+fork 是公开的，推送前核对：`git ls-files -ci --exclude-standard` 必须为空；`Runtime/`、`Project/`、`Context/profile.md`、`Library/Devices/` 等本机数据由 `.gitignore` 排除，`.claude/` 由各 checkout 的 `.git/info/exclude` 排除；新提交的作者邮箱用 GitHub noreply 地址，且不含设备序列号、访问码、IP/MAC、API Key 或账号邮箱。
