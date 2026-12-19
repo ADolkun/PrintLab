@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="112" height="112" role="img" aria-labelledby="t">
+  <title id="t">PrintLab logo: a green cube on a print bed</title>
+  <rect width="128" height="128" rx="28" fill="#2f6b3f"/>
+  <path d="M64 24 94 41v34L64 92 34 75V41z" fill="#8fd19e"/>
+  <path d="M64 24 94 41 64 58 34 41z" fill="#d7f3dd"/>
+  <path d="M64 58v34L34 75V41z" fill="#5fae75"/>
+  <rect x="26" y="100" width="76" height="6" rx="3" fill="#d7f3dd"/>
+</svg>
