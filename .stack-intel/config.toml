@@ -1,0 +1,26 @@
+[docs]
+scope = [
+  "README.md",
+  "README.zh-CN.md",
+  "README.en.md",
+  "CONTRIBUTING.md",
+  "docs/**/*.md",
+  "Context/*.md",
+  "Harness/**/README.md",
+  "Library/**/README.md",
+]
+
+[agents]
+launcher = "uvx -p 3.14 'stack-intel[locked]@latest'"
+skill_dirs = ["Skills"]
+
+[backend]
+root = "Harness"
+package = "printlab"
+app = "printlab.api:app"
+
+[[docs.ignore]]
+file = "docs/STUDIO_COMPUTER_USE.md"
+kind = "symbol"
+text = "SkyComputerUseService"
+reason = "A process inside Codex Computer Use.app, which the doc names as the upstream source of the error; it is not defined in this repository."

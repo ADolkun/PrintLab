@@ -1,0 +1,3 @@
+extends:
+  - .stack-intel/lefthook.yml
+output: [failure, execution_out]
