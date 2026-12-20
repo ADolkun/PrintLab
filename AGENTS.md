@@ -83,3 +83,18 @@ Merge sync PRs with a merge commit, not squash or rebase. Every edit to an upstr
 README conflicts on a sync: `README.md` is the fork's own English README, so ours wins: `git checkout --ours README.md && git add README.md` while `printlab` is the merge target. `README.zh-CN.md` stays upstream's; take upstream's changes there as they come. `README.en.md` is an upstream redirect stub that points to `README.md`; leave it as upstream has it. Port a new upstream fact from its `README.md` into ours by hand rather than merging the file, and keep the fork notice, the credit to AFangTeam and the links to `LICENSE.md` and `NOTICE.txt` intact.
 
 The fork is public. Before pushing, check that `git ls-files -ci --exclude-standard` is empty; that local data such as `Runtime/`, `Project/`, `Context/profile.md` and `Library/Devices/` stays excluded by `.gitignore` and `.claude/` by each checkout's `.git/info/exclude`; and that new commits use the GitHub noreply author email and contain no device serial numbers, access codes, IP or MAC addresses, API keys or account emails.
+
+<!-- stack-intel:begin agents -->
+
+## Which tool answers what
+
+- Which guards a route has, and which routes a dependency guards: stack-intel `di_deps`, `di_reverse`.
+- Which classes implement a Python Protocol, and the near misses: stack-intel `protocol_implementers`.
+- Whether docs and agent files still match the code: `uvx -p 3.14 'stack-intel[locked]@latest' doc-check`.
+- What a change touches in docs and agent files: `uvx -p 3.14 'stack-intel[locked]@latest' doc-impact`.
+- Definitions, references and callers of a Python name in repository files: stack-intel `symbol_resolve`, `symbol_refs`. Rename impact, types of expressions, errors while editing, every other language and installed packages: LSP.
+- LSP needs the Claude Code code-intelligence plugins for Python; confirm a no-references answer with `rg`.
+- If uv finds no solution for `stack-intel[locked]`, use `uvx -p 3.14 stack-intel@latest`.
+- A known identifier or literal: `rg` with a path.
+
+<!-- stack-intel:end agents -->
