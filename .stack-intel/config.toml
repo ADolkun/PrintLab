@@ -24,3 +24,21 @@ file = "docs/STUDIO_COMPUTER_USE.md"
 kind = "symbol"
 text = "SkyComputerUseService"
 reason = "A process inside Codex Computer Use.app, which the doc names as the upstream source of the error; it is not defined in this repository."
+
+[frontend]
+root = "Harness/studio"
+lockfile = "Harness/studio/package-lock.json"
+
+[[frontend.clients]]
+kind = "global"
+name = "fetch"
+url_arg = 0
+init_arg = 1
+same_origin_only = true
+
+[[frontend.clients]]
+kind = "call"
+module = "Harness/studio/src/request-json.js"
+export = "requestJson"
+url_arg = 0
+init_arg = 1
