@@ -1,3 +1,105 @@
+# The fork's git hooks. `check` is the one list of checks: pre-push runs it here and
+# .github/workflows/stack-intel.yml runs it in CI. A stale tools/uv.lock fails it before it starts.
+# Once per clone:
+#
+#   uv run --locked --project tools lefthook install
+#
+# Both compare with origin/main, the mirror of upstream: what it lacks is ours.
+output: [failure, execution_out]
+# The test lets a checkout with no lefthook.yml (main, a fix for upstream) use a clone that has these hooks.
+lefthook: test -f lefthook.yml || { echo 'no lefthook.yml in this checkout, nothing checked' >&2; exit 0; }; uv run --locked --project tools lefthook
+assert_lefthook_installed: true
+no_auto_install: true
+
+check:
+  parallel: true
+  fail_on_changes: always
+  jobs:
+    - &new-lines
+      name: new-lines
+      run: uv run --locked --project tools python .standards/new_lines.py
+      fail_text: "Fix each line it names, or keep it with its code and a reason."
+    - &shared-copy
+      name: shared-copy
+      run: cd .standards && shasum -a 256 -c --quiet SHA256
+      fail_text: "Do not edit .standards/: change the source and sync it."
+    # Whole files we added; upstream's are never formatted.
+    - &format-ours
+      name: format-ours
+      run: |
+        base=$(git merge-base origin/main HEAD $(git rev-parse -q --verify MERGE_HEAD)) || exit 1
+        added=$(git diff --name-only --diff-filter=A "$base" -- '*.py') || exit 1
+        untracked=$(git ls-files -o --exclude-standard -- '*.py') || exit 1
+        files=$(printf '%s\n' $added $untracked | grep -v -e '^\.standards/' -e '^$')
+        [ -z "$files" ] || { uv run --locked --project tools ruff format --check $files &&
+          uv run --locked --project tools ruff check --no-fix --select I001 $files; }
+      fail_text: "Run `uv run --locked --project tools ruff format <file>` or `ruff check --select I001 --fix <file>` there."
+    - &ignored-files
+      name: ignored-files
+      run: |
+        files=$(git ls-files -ci --exclude-standard) && [ -z "$files" ] || { printf '%s\n' "$files"; exit 1; }
+      fail_text: "Untrack each file named (`git rm --cached <file>`): .gitignore says it is local."
+    - name: author-email
+      run: |
+        log=$(git log --format='%h %ae %ce' origin/main..HEAD) || exit 1
+        bad=$(printf '%s\n' "$log" | grep -v -E -e ' [^ ]+@users\.noreply\.github\.com ([^ ]+@users\.noreply\.github\.com|noreply@github\.com)$' -e '^$' | cut -d' ' -f1)
+        [ -z "$bad" ] || { printf 'commits with another author or committer email:\n%s\n' "$bad"; exit 1; }
+      fail_text: "Set user.email to your GitHub noreply address and re-author each commit named."
+    - name: upstream-readmes
+      run: |
+        base=$(git merge-base origin/main HEAD $(git rev-parse -q --verify MERGE_HEAD)) || exit 1
+        git diff --exit-code --stat "$base" -- README.en.md README.zh-CN.md
+      fail_text: "These two stay upstream's: restore them from origin/main and write in README.md."
+    # Our workflow only: upstream's are not ours to change.
+    - &zizmor
+      name: zizmor
+      run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml
+      fail_text: "Fix the workflow finding named above."
+    # No unlocked fallback: a docs check that cannot start fails.
+    - name: doc-check
+      run: uvx -p 3.14 'stack-intel[locked]@latest' doc-check
+      fail_text: "Update the docs or agent files named above."
+
+pre-push:
+  # `check` runs doc-check. The generated command repeats it, skips when uv is missing, and lefthook
+  # skips it on a branch equal to its upstream.
+  commands:
+    stack-intel-doc-check:
+      skip: true
+  jobs:
+    - name: check
+      script: ../../.standards/pre-push.sh
+      runner: sh
+      use_stdin: true
+
+pre-commit:
+  parallel: true
+  # The job itself is in .stack-intel/lefthook.yml, which `stack-intel init` rewrites.
+  commands:
+    stack-intel-doc-impact:
+      fail_text: "Update the docs named above in this commit."
+  jobs:
+    # A merge or rebase stages files that were checked on their own branch. History is permanent,
+    # so the privacy checks below do not skip.
+    - <<: *new-lines
+      skip: [merge, rebase]
+    - <<: *format-ours
+      skip: [merge, rebase]
+    - *shared-copy
+    - *ignored-files
+    - <<: *zizmor
+      skip: [merge, rebase]
+    - name: author-email
+      run: |
+        for who in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+          git var $who | grep -q '@users\.noreply\.github\.com> ' || { echo "$who has another email"; exit 1; }
+        done
+      fail_text: "Set user.email to your GitHub noreply address."
+    - name: upstream-readmes
+      run: |
+        base=$(git merge-base origin/main HEAD $(git rev-parse -q --verify MERGE_HEAD)) || exit 1
+        git diff --cached --exit-code --stat "$base" -- README.en.md README.zh-CN.md
+      fail_text: "These two stay upstream's: restore them from origin/main and write in README.md."
+
 extends:
   - .stack-intel/lefthook.yml
-output: [failure, execution_out]

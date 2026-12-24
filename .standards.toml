@@ -1,0 +1,28 @@
+# Both name the mirror of upstream, so every line we ever wrote is judged, not only those a branch adds.
+base = "origin/main"
+upstream = "origin/main"
+
+[[off]]
+rules = ["I001", "Q000"]
+paths = ["Harness/**", "scripts/**"]
+reason = "Upstream quotes with single quotes and leaves imports unsorted; format-ours holds our files to both."
+
+[[off]]
+rules = ["missing-import"]
+paths = [
+  "Harness/build_model.py",
+  "Harness/image3d_render.py",
+  "Harness/image3d_worker.py",
+  "Harness/printlab/ingest.py",
+  "scripts/verify_browser.py",
+  "scripts/verify_prepared_browser.py",
+]
+reason = "Upstream's optional model, image and browser modules: heavy, or bundled with Blender."
+
+[[off]]
+rules = ["F811"]
+paths = ["Harness/tests/test_queue_cancelled_transition.py", "Harness/tests/test_queue_finish_plate_clear.py"]
+reason = "A test names an imported pytest fixture as its parameter, as upstream's tests do."
+
+[old_lines]
+may_miss = []

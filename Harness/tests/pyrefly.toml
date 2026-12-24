@@ -1,0 +1,2 @@
+# pyrefly does not look in a test file's own project for its sibling test modules.
+search-path = [".."]

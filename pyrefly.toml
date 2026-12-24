@@ -1,0 +1,2 @@
+# Upstream's scripts and root tools import the program from Harness/.
+search-path = ["Harness"]
