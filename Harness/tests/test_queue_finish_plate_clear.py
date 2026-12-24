@@ -3,7 +3,7 @@
 import datetime as dt
 import uuid
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from printlab import bambuddy, core, queue_sender, workbench
@@ -83,7 +83,9 @@ def test_queue_route_other_gates_stay_strict(workspace: tuple[Path, Path], live:
 def test_validate_ready_default_still_rejects_finish(workspace: tuple[Path, Path]) -> None:
     _, jd = workspace
     with pytest.raises(core.WorkflowError, match="IDLE"):
-        bambuddy.validate_ready({**ready(), "state": "FINISH"}, core.read_json(jd / "job.json")["mapping"])
+        bambuddy.validate_ready(
+            {**ready(), "state": "FINISH"}, cast("dict[str, Any]", core.read_json(jd / "job.json"))["mapping"]
+        )
 
 
 def test_workbench_queue_starts_from_finish_after_plate_clear(queue_setup: tuple[Any, Any, Path]) -> None:
@@ -92,7 +94,7 @@ def test_workbench_queue_starts_from_finish_after_plate_clear(queue_setup: tuple
     operation = start_once()
     assert operation["state"] == "observed", operation
     assert client.posts == ["library/files", "queue/", "queue/9/start"]
-    assert core.read_json(directory / "approval.json")["plate_clear"] is True
+    assert cast("dict[str, Any]", core.read_json(directory / "approval.json"))["plate_clear"] is True
 
 
 @pytest.mark.parametrize("state", ["RUNNING", "PAUSE", "FAILED", "PREPARE"])
@@ -101,7 +103,7 @@ def test_queue_capability_blocks_busy_states_with_existing_text(queue_setup: tup
     base.live["state"] = state
     report = workbench.check("P001", "Jone")
     assert not report["ready"]
-    assert "队列通道需要设备就绪为 IDLE" in queue_sender.capability(report)["message"]
+    assert "队列通道需要设备就绪为 IDLE" in cast("str", queue_sender.capability(report)["message"])
     assert client.posts == []
 
 

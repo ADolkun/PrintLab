@@ -3,33 +3,26 @@ base = "origin/main"
 upstream = "origin/main"
 
 [[off]]
-rules = ["Q000"]
-paths = ["Harness/printlab/**"]
-reason = "Upstream's modules quote with single quotes, and our lines in them follow the file."
+rules = ["I001", "Q000"]
+paths = ["Harness/**", "scripts/**"]
+reason = "Upstream quotes with single quotes and leaves imports unsorted; our files are formatted by format-ours."
 
 [[off]]
-rules = ["bad-argument-type", "missing-attribute", "unsupported-operation"]
+rules = ["missing-import"]
 paths = [
-  "Harness/printlab/**",
-  "Harness/tests/test_queue_cancelled_transition.py",
-  "Harness/tests/test_queue_finish_plate_clear.py",
+  "Harness/build_model.py",
+  "Harness/image3d_render.py",
+  "Harness/image3d_worker.py",
+  "Harness/printlab/ingest.py",
+  "scripts/verify_browser.py",
+  "scripts/verify_prepared_browser.py",
 ]
-reason = "Upstream's untyped `core.read_json(path, default=None)` makes what it reads `None` to pyrefly."
-
-[[off]]
-rules = ["bad-return", "invalid-argument", "not-iterable"]
-paths = ["Harness/tests/test_queue_cancelled_transition.py", "Harness/tests/test_queue_finish_plate_clear.py"]
-reason = "Values from upstream's untyped helpers are inferred too narrowly (`bool`, `None`)."
+reason = "Upstream's optional model, image and browser modules: heavy, or bundled with Blender."
 
 [[off]]
 rules = ["F811"]
 paths = ["Harness/tests/test_queue_cancelled_transition.py", "Harness/tests/test_queue_finish_plate_clear.py"]
 reason = "A test names an imported pytest fixture as its parameter, as upstream's tests do."
-
-[[off]]
-rules = ["I001"]
-paths = ["Harness/printlab/**"]
-reason = "Upstream's import blocks are not sorted, and sorting one rewrites upstream's lines."
 
 [old_lines]
 may_miss = []

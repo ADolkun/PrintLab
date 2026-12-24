@@ -2,7 +2,7 @@
 import datetime as dt
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from . import core
 
 
@@ -128,7 +128,7 @@ def queue_clearance(
                if not any(part.is_symlink() for part in (path, path.parent, path.parent.parent.parent))]
     if len(matches) != 1 or not (matches[0].parent/'dispatch.json').is_file():
         return None
-    old = core.read_json(matches[0], {})
+    old = cast('dict[str, Any]', core.read_json(matches[0], {}))
     if (old.get('id') != old_id or old.get('state') not in {'cancelled', 'failed'} or
             old.get('printer_id') != job.get('printer_id') or
             old.get('mapping', {}).get('transport') != 'bambuddy_queue'):

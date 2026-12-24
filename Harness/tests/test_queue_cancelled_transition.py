@@ -1,6 +1,6 @@
 import datetime as dt
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import pytest
 from printlab import bambuddy, cancelled_transition, core
@@ -15,13 +15,13 @@ def ended_before(minutes: int) -> str:
 
 def cancelled_queue_job(workspace: tuple[Path, Path], **changes: Any) -> tuple[dict[str, Any], dict[str, Any]]:
     p, jd = workspace
-    job = core.read_json(jd / "job.json")
+    job = cast("dict[str, Any]", core.read_json(jd / "job.json"))
     job["mapping"]["transport"] = "bambuddy_queue"
     core.write_json(jd / "job.json", job)
     old = {**job, "id": OLD, "state": "cancelled", "updated_at": ended_before(5), **changes}
     core.write_json(p / f"Print/{OLD}/job.json", old)
     core.write_json(p / f"Print/{OLD}/dispatch.json", {"job_id": OLD, "state": "submitted"})
-    return core.read_json(jd / "job.json"), core.approve("P001", "Jtest", "确认打印", True)
+    return cast("dict[str, Any]", core.read_json(jd / "job.json")), core.approve("P001", "Jtest", "确认打印", True)
 
 
 def failed(**changes: Any) -> dict[str, Any]:

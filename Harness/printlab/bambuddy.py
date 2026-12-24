@@ -464,10 +464,10 @@ def submit(pid, jid, execute=False, client_factory=None):
                 verify_machine_identity(client, job)
                 current_status = client.get(f"printers/{job['printer_id']}/status")
                 from . import cancelled_transition  # noqa: PLC0415 -- imported where used, as preflight does
-
-                validate_ready(current_status, job["mapping"], finish_plate_cleared=True,
-                               cancelled_queue=cancelled_transition.queue_clearance(job, approval, current_status),
-                               printer_model=job.get('sliced_printer_model'))
+                # `job` comes from upstream's untyped `core.read_json`, which pyrefly reads as maybe `None`.
+                validate_ready(current_status, job["mapping"], finish_plate_cleared=True,  # pyrefly: ignore[unsupported-operation] -- see above
+                               cancelled_queue=cancelled_transition.queue_clearance(job, approval, current_status),  # pyrefly: ignore[bad-argument-type] -- see above
+                               printer_model=job.get('sliced_printer_model'))  # pyrefly: ignore[missing-attribute] -- see above
                 validate_slice_route(jd, job, current_status)
                 original_trays, current_trays = reported_trays(status), reported_trays(current_status)
                 identity_fields = ('tray_type', 'tray_color', 'tray_sub_brands', 'tray_info_idx', 'tray_id_name')

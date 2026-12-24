@@ -78,7 +78,7 @@ git push -u origin HEAD
 gh pr create --repo ADolkun/PrintLab --base printlab --head sync-main-into-printlab-YYYYMMDD
 ```
 
-Merge sync PRs with a merge commit, not squash or rebase. Every edit to an upstream-owned file risks a conflict on the next sync; `git diff --stat upstream/main...HEAD -- <path>` is empty for a file that is still upstream's. When a live checkout is in use, run the sync in a scratch `git worktree` of `main` instead of switching branches, and push `main` from there: from any other checkout the push hook refuses a commit it has not checked.
+Merge sync PRs with a merge commit, not squash or rebase. Every edit to an upstream-owned file risks a conflict on the next sync; `git diff --stat upstream/main...HEAD -- <path>` is empty for a file that is still upstream's. When a live checkout is in use, run the sync in a scratch `git worktree` of `main` instead of switching branches, and push `main` from there: a `printlab`-based checkout refuses to push a commit it does not have checked out, and `main`, with no `lefthook.yml`, runs no checks, so push nothing else from it.
 
 README conflicts on a sync: `README.md` is the fork's own English README, so ours wins: `git checkout --ours README.md && git add README.md` while `printlab` is the merge target. Port a new upstream fact from its `README.md` into ours by hand rather than merging the file, and keep the fork notice, the credit to AFangTeam and the links to `LICENSE.md` and `NOTICE.txt` intact.
 

@@ -5,7 +5,12 @@ version = "0"
 requires-python = ">=3.14"
 dependencies = [
     "ast-grep-cli>=0.51",
+    # Harness's runtime imports, so that pyrefly resolves them; its optional heavy ones are off in .standards.toml.
+    "fastapi>=0.115",
     "httpx>=0.27",
+    "pillow>=11",
+    "portalocker>=3",
+    "uvicorn>=0.30",
     "lefthook>=2.3.3",
     "pyrefly>=1.5.3",
     "pytest>=8",

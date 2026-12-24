@@ -6,8 +6,8 @@
 #
 # Both compare with origin/main, the mirror of upstream: what it lacks is ours.
 output: [failure, execution_out]
-# The test lets a branch with no lefthook.yml (main, a fix for upstream) use a clone that has these hooks.
-lefthook: test ! -f lefthook.yml || uv run --locked --project tools lefthook
+# The test lets a checkout with no lefthook.yml (main, a fix for upstream) use a clone that has these hooks.
+lefthook: test -f lefthook.yml || { echo 'no lefthook.yml in this checkout, nothing checked' >&2; exit 0; }; uv run --locked --project tools lefthook
 assert_lefthook_installed: true
 no_auto_install: true
 
@@ -28,7 +28,9 @@ check:
       name: format-ours
       run: |
         base=$(git merge-base origin/main HEAD $(git rev-parse -q --verify MERGE_HEAD)) || exit 1
-        files=$({ git diff --name-only --diff-filter=A "$base" -- '*.py'; git ls-files -o --exclude-standard -- '*.py'; } | grep -v '^\.standards/')
+        added=$(git diff --name-only --diff-filter=A "$base" -- '*.py') || exit 1
+        untracked=$(git ls-files -o --exclude-standard -- '*.py') || exit 1
+        files=$(printf '%s\n' $added $untracked | grep -v -e '^\.standards/' -e '^$')
         [ -z "$files" ] || uv run --locked --project tools ruff format --check $files
       fail_text: "Run `uv run --locked --project tools ruff format <file>` on each file named."
     - &ignored-files
@@ -38,9 +40,9 @@ check:
       fail_text: "Untrack each file named (`git rm --cached <file>`): .gitignore says it is local."
     - name: author-email
       run: |
-        log=$(git log --format='%h %ae' origin/main..HEAD) || exit 1
-        bad=$(printf '%s\n' "$log" | grep -v -e '@users\.noreply\.github\.com$' -e '^$' | cut -d' ' -f1)
-        [ -z "$bad" ] || { printf 'commits with another author email:\n%s\n' "$bad"; exit 1; }
+        log=$(git log --format='%h %ae %ce' origin/main..HEAD) || exit 1
+        bad=$(printf '%s\n' "$log" | grep -v -E -e ' [^ ]+@users\.noreply\.github\.com ([^ ]+@users\.noreply\.github\.com|noreply@github\.com)$' -e '^$' | cut -d' ' -f1)
+        [ -z "$bad" ] || { printf 'commits with another author or committer email:\n%s\n' "$bad"; exit 1; }
       fail_text: "Set user.email to your GitHub noreply address and re-author each commit named."
     - name: upstream-readmes
       run: |
@@ -52,6 +54,7 @@ check:
       name: zizmor
       run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml
       fail_text: "Fix the workflow finding named above."
+    # No unlocked fallback: a docs check that cannot start fails.
     - name: doc-check
       run: uvx -p 3.14 'stack-intel[locked]@latest' doc-check
       fail_text: "Update the docs or agent files named above."
@@ -86,7 +89,10 @@ pre-commit:
     - <<: *zizmor
       skip: [merge, rebase]
     - name: author-email
-      run: git var GIT_AUTHOR_IDENT | grep -q '@users\.noreply\.github\.com> '
+      run: |
+        for who in GIT_AUTHOR_IDENT GIT_COMMITTER_IDENT; do
+          git var $who | grep -q '@users\.noreply\.github\.com> ' || { echo "$who has another email"; exit 1; }
+        done
       fail_text: "Set user.email to your GitHub noreply address."
     - name: upstream-readmes
       run: |
