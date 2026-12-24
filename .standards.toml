@@ -1,0 +1,35 @@
+# Both name the mirror of upstream, so every line we ever wrote is judged, not only those a branch adds.
+base = "origin/main"
+upstream = "origin/main"
+
+[[off]]
+rules = ["Q000"]
+paths = ["Harness/printlab/**"]
+reason = "Upstream's modules quote with single quotes, and our lines in them follow the file."
+
+[[off]]
+rules = ["bad-argument-type", "missing-attribute", "unsupported-operation"]
+paths = [
+  "Harness/printlab/**",
+  "Harness/tests/test_queue_cancelled_transition.py",
+  "Harness/tests/test_queue_finish_plate_clear.py",
+]
+reason = "Upstream's untyped `core.read_json(path, default=None)` makes what it reads `None` to pyrefly."
+
+[[off]]
+rules = ["bad-return", "invalid-argument", "not-iterable"]
+paths = ["Harness/tests/test_queue_cancelled_transition.py", "Harness/tests/test_queue_finish_plate_clear.py"]
+reason = "Values from upstream's untyped helpers are inferred too narrowly (`bool`, `None`)."
+
+[[off]]
+rules = ["F811"]
+paths = ["Harness/tests/test_queue_cancelled_transition.py", "Harness/tests/test_queue_finish_plate_clear.py"]
+reason = "A test names an imported pytest fixture as its parameter, as upstream's tests do."
+
+[[off]]
+rules = ["I001"]
+paths = ["Harness/printlab/**"]
+reason = "Upstream's import blocks are not sorted, and sorting one rewrites upstream's lines."
+
+[old_lines]
+may_miss = []

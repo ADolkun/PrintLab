@@ -1,0 +1,3 @@
+# For the checks on our own lines; upstream's code is neither formatted nor linted whole-tree.
+line-length = 120
+target-version = "py311"
