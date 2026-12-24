@@ -2,6 +2,7 @@
 import datetime as dt
 import re
 from pathlib import Path
+from typing import Any
 from . import core
 
 
@@ -104,20 +105,24 @@ def matches_live(status, proof):
 QUEUE_JOB_ID = re.compile(r'J\d{8}-\d{6}-[0-9a-f]{6}')
 
 
-def _clear_code(value):
+def _clear_code(value: object) -> bool:
     return value in (0, '0', None)
 
 
-def queue_clearance(job, approval, status):
+def queue_clearance(
+    job: dict[str, Any], approval: dict[str, Any] | None, status: dict[str, Any]
+) -> dict[str, str] | None:
     """A P1S keeps reporting FAILED after a stop until the next print starts, even
     once its end screen is dismissed. Accept that only for a terminal PrintLab queue
-    job on this printer whose plate was confirmed clear after it ended."""
+    job on this printer whose plate was confirmed clear after it ended.
+    """
     old_id = status.get('current_print')
-    if (status.get('state') != 'FAILED' or not isinstance(old_id, str) or not QUEUE_JOB_ID.fullmatch(old_id) or
-            old_id == job['id'] or status.get('hms_errors') != [] or
+    if (status.get('state') != 'FAILED' or not isinstance(old_id, str) or
+            not QUEUE_JOB_ID.fullmatch(old_id) or old_id == job['id'] or status.get('hms_errors') != [] or
             not all(_clear_code(status.get(key)) for key in ('print_error', 'mc_print_error_code', 'fail_reason'))):
         return None
-    if not approval or approval.get('revoked') or not approval.get('plate_clear') or approval.get('job_id') != job['id']:
+    if (not approval or approval.get('revoked') or not approval.get('plate_clear') or
+            approval.get('job_id') != job['id']):
         return None
     matches = [path for path in (core.ROOT/'Project').glob(f'*/Print/{old_id}/job.json')
                if not any(part.is_symlink() for part in (path, path.parent, path.parent.parent.parent))]

@@ -12,6 +12,7 @@ import uuid
 import json
 import zipfile
 import xml.etree.ElementTree as ET
+from typing import Any
 from urllib.parse import urlparse
 
 import httpx
@@ -166,7 +167,16 @@ def reported_trays(status):
     return trays
 
 
-def validate_ready(status, mapping, *, cleared_finished=False, finish_plate_cleared=False, cancelled_reprint=None, cancelled_queue=None, printer_model=None):
+def validate_ready(  # noqa: C901, PLR0912 -- upstream's function; the fork adds two conditions
+    status: dict[str, Any],
+    mapping: dict[str, Any],
+    *,
+    cleared_finished: bool = False,
+    finish_plate_cleared: bool = False,
+    cancelled_reprint: dict[str, Any] | None = None,
+    cancelled_queue: dict[str, Any] | None = None,
+    printer_model: str | None = None,
+) -> None:
     from .machine_profiles import single_nozzle_model
     single_nozzle = single_nozzle_model(printer_model)
     if status.get("connected") is not True:
@@ -453,7 +463,8 @@ def submit(pid, jid, execute=False, client_factory=None):
                     raise core.WorkflowError("Another task entered the queue while staging")
                 verify_machine_identity(client, job)
                 current_status = client.get(f"printers/{job['printer_id']}/status")
-                from . import cancelled_transition
+                from . import cancelled_transition  # noqa: PLC0415 -- imported where used, as preflight does
+
                 validate_ready(current_status, job["mapping"], finish_plate_cleared=True,
                                cancelled_queue=cancelled_transition.queue_clearance(job, approval, current_status),
                                printer_model=job.get('sliced_printer_model'))
