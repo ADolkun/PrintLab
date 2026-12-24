@@ -5,7 +5,7 @@ upstream = "origin/main"
 [[off]]
 rules = ["I001", "Q000"]
 paths = ["Harness/**", "scripts/**"]
-reason = "Upstream quotes with single quotes and leaves imports unsorted; our files are formatted by format-ours."
+reason = "Upstream quotes with single quotes and leaves imports unsorted; format-ours holds our files to both."
 
 [[off]]
 rules = ["missing-import"]
