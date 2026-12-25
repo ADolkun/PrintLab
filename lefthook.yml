@@ -57,7 +57,7 @@ check:
       name: zizmor
       run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml
       fail_text: "Fix the workflow finding named above."
-    # A pull request on GitHub asks for no Mac, so what only a Mac can run is here: at the push, and at
+    # Our pull requests ask GitHub for no Mac, so what only a Mac can run is here: at the push, and at
     # landing, which runs the jobs tagged `macos` on the merge result.
     # The tests run in a copy, where no installed send helper is trusted and nothing is written to the checkout.
     - name: macos-tests
