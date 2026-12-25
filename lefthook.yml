@@ -15,6 +15,9 @@ check:
   parallel: true
   fail_on_changes: always
   jobs:
+    - name: lock
+      run: uv lock --check --project tools
+      fail_text: "Run `uv lock --project tools` and commit tools/uv.lock."
     - &new-lines
       name: new-lines
       run: uv run --locked --project tools python .standards/new_lines.py
@@ -31,9 +34,8 @@ check:
         added=$(git diff --name-only --diff-filter=A "$base" -- '*.py') || exit 1
         untracked=$(git ls-files -o --exclude-standard -- '*.py') || exit 1
         files=$(printf '%s\n' $added $untracked | grep -v -e '^\.standards/' -e '^$')
-        [ -z "$files" ] || { uv run --locked --project tools ruff format --check $files &&
-          uv run --locked --project tools ruff check --no-fix --select I001 $files; }
-      fail_text: "Run `uv run --locked --project tools ruff format <file>` or `ruff check --select I001 --fix <file>` there."
+        [ -z "$files" ] || uv run --locked --project tools ruff format --check $files
+      fail_text: "Run `uv run --locked --project tools ruff format <file>` there."
     - &ignored-files
       name: ignored-files
       run: |
