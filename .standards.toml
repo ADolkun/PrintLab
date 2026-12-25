@@ -1,11 +1,10 @@
-# Both name the mirror of upstream, so every line we ever wrote is judged, not only those a branch adds.
-base = "origin/main"
+# The mirror of upstream, so every line we ever wrote is judged, not only those a branch adds.
 upstream = "origin/main"
 
 [[off]]
-rules = ["I001", "Q000"]
+rules = ["Q000"]
 paths = ["Harness/**", "scripts/**"]
-reason = "Upstream quotes with single quotes and leaves imports unsorted; format-ours holds our files to both."
+reason = "Upstream quotes with single quotes; format-ours holds our files to double quotes."
 
 [[off]]
 rules = ["missing-import"]
