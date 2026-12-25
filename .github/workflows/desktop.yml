@@ -2,8 +2,7 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 name: Desktop VM verification
-# GitHub often has no Mac for us: a pull request skips the Mac installs that Windows also checks.
-# printlab and manual runs do everything.
+# A pull request asks for no Mac: what only a Mac can run is in lefthook.yml, tagged `macos`.
 on:
   push:
     branches: [printlab]
@@ -23,7 +22,7 @@ jobs:
           - os: windows-2025
             python: '3.13'
             interpreter: Runtime/venv/Scripts/python.exe
-          - os: macos-latest
+          - os: ${{ github.event_name == 'pull_request' && 'ubuntu-24.04-arm' || 'macos-latest' }}
             python: '3.13'
             interpreter: Runtime/venv/bin/python
     runs-on: ${{ matrix.os }}
@@ -50,7 +49,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Run tests and independent-process onboarding
         env:
-          PRINTLAB_SKIP_RELEASE_CHECK: ${{ matrix.os == 'macos-latest' && github.event_name == 'pull_request' && '1' || '0' }}
+          # The Studio package check inside has no Linux build; the next step runs the other two installs.
+          PRINTLAB_SKIP_RELEASE_CHECK: ${{ runner.os == 'Linux' && '1' || '0' }}
         run: |
           & './${{ matrix.interpreter }}' -m pytest Harness/tests -q -rs --junitxml=Runtime/verification/pytest.xml
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -58,21 +58,19 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node --test Harness/tests/native-inspection.test.mjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      # The skip above also drops these two, which only a Mac can check.
-      - name: Verify the Swift helper and the Mac Studio package
-        if: matrix.os == 'macos-latest' && github.event_name == 'pull_request'
+      - name: Verify the release ZIP and Bambuddy installs on Linux
+        if: runner.os == 'Linux'
         run: |
-          swiftc Harness/macos/StudioBridge.swift -o "$env:RUNNER_TEMP/StudioBridge"
+          & './${{ matrix.interpreter }}' scripts/verify_release_install.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & './${{ matrix.interpreter }}' scripts/verify_studio_bridge_ipc.py --helper "$env:RUNNER_TEMP/StudioBridge"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & './${{ matrix.interpreter }}' scripts/verify_studio_install.py
+          & './${{ matrix.interpreter }}' scripts/verify_bambuddy_install.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install isolated browser test dependencies
         run: |
           & './${{ matrix.interpreter }}' -m pip install playwright
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          & './${{ matrix.interpreter }}' -m playwright install chromium
+          $systemLibraries = if ($IsLinux) { '--with-deps' }
+          & './${{ matrix.interpreter }}' -m playwright install $systemLibraries chromium
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Verify actual server and browser
         run: |
@@ -83,3 +81,26 @@ jobs:
         with:
           name: desktop-${{ matrix.os }}-python-${{ matrix.python }}
           path: Runtime/verification/
+  # A push that no Mac picked up says nothing about the code: cancel the run, so it ends neither passed nor failed.
+  gate:
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.verify.result != 'success' }}
+    needs: verify
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Cancel the run when a missing Mac is all that went wrong
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          jobs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+            --jq '.jobs[] | select(.conclusion != null and .conclusion != "success" and .conclusion != "skipped")
+              | if (.runner_id // 0) == 0 and (.name | contains("macos")) then "no-mac" else "failed" end')
+          [ -n "$jobs" ] || exit 1
+          case $jobs in *failed*) exit 1 ;; esac
+          echo "::error::No Mac picked up the macOS job, so it did not run. Re-run the failed jobs."
+          gh run cancel "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY"
+          # The cancellation ends this step.
+          sleep 120
+          exit 1

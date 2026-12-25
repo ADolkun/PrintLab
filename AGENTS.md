@@ -90,6 +90,8 @@ The fork is public. Before pushing, check that local data such as `Runtime/`, `P
 
 <!-- stack-intel:begin agents -->
 
+A pull request asks GitHub for no Mac. What only a Mac can run is tagged `macos` in `lefthook.yml`: in `check` at the push, and in the slower group `macos-landing` at landing. A push to `printlab` runs everything on a Mac.
+
 ## Which tool answers what
 
 - Which backend handler a frontend call hits, and orphaned routes: stack-intel `route_match`, `route_unmatched`.
