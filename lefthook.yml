@@ -136,5 +136,16 @@ pre-commit:
         git diff --cached --exit-code --stat "$base" -- README.en.md README.zh-CN.md
       fail_text: "These two stay upstream's: restore them from origin/main and write in README.md."
 
+# A machine may name its own check of the message; without the key nothing runs.
+commit-msg:
+  jobs:
+    - name: commit-message
+      run: |
+        check=$(git config --global --includes --type=path --get standards.commit-msg-check)
+        case $? in 0) ;; 1) exit 0 ;; *) exit 1 ;; esac
+        [ -x "$check" ] || { echo "standards.commit-msg-check names no executable file: $check"; exit 1; }
+        "$check" --commit-msg "{1}"
+      fail_text: "Reword the message as named above, or fix the git config key standards.commit-msg-check."
+
 extends:
   - .stack-intel/lefthook.yml
