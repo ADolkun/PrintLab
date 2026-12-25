@@ -57,6 +57,39 @@ check:
       name: zizmor
       run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml
       fail_text: "Fix the workflow finding named above."
+    # A pull request on GitHub asks for no Mac, so what only a Mac can run is here: at the push, and at
+    # landing, which runs the jobs tagged `macos` on the merge result.
+    # The tests run in a copy, where no installed send helper is trusted and nothing is written to the checkout.
+    - name: macos-tests
+      tags: [macos]
+      run: |
+        [ "$(uname -s)" = Darwin ] || { echo 'not macOS: the Mac-only tests did not run'; exit 0; }
+        copy=$(mktemp -d) && trap 'rm -rf "$copy"' EXIT
+        git ls-files -z -co --exclude-standard | tar --null -T - -cf - | tar -xf - -C "$copy" && cd "$copy" || exit 1
+        # Must catch every way a test asks for macOS: `== 'darwin'`, `system() != "Darwin"`, `startswith("darwin")`.
+        files=$(grep -liE 'darwin|macos' Harness/tests/test_*.py) || exit 1
+        unset PRINTLAB_ROOT VIRTUAL_ENV
+        uv run --no-project -p 3.13 python scripts/install_inspector.py || exit 1
+        PYTHONUTF8=1 PYTHONPATH="$copy/Harness" uv run --no-project -p 3.13 --with-requirements scripts/requirements.lock \
+          python -m pytest -q -p no:cacheprovider $files
+      fail_text: "Fix what the failing test names; only a Mac runs it."
+    - name: macos-swift-helper
+      tags: [macos]
+      run: |
+        [ "$(uname -s)" = Darwin ] || { echo 'not macOS: the Swift helper was not built'; exit 0; }
+        build=$(mktemp -d) && trap 'rm -rf "$build"' EXIT
+        swiftc Harness/macos/StudioBridge.swift -o "$build/StudioBridge" || exit 1
+        uv run --no-project -p 3.13 python scripts/verify_studio_bridge_ipc.py --helper "$build/StudioBridge"
+      fail_text: "Fix the helper in Harness/macos/; only a Mac builds it."
+    # These two take over a minute, so each leaves at once when nothing it depends on changed.
+    - name: macos-studio-package
+      tags: [macos]
+      run: sh scripts/mac_check.sh studio
+      fail_text: "Fix what the Mac Studio check names."
+    - name: macos-browser-send
+      tags: [macos]
+      run: sh scripts/mac_check.sh browser
+      fail_text: "Fix what the browser send check names; only a Mac gets the start button."
     # No unlocked fallback: a docs check that cannot start fails.
     - name: doc-check
       run: uvx -p 3.14 'stack-intel[locked]@latest' doc-check
