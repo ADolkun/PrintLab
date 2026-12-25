@@ -47,6 +47,9 @@ jobs:
           persist-credentials: false
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Check
+        # uv names the build tools of each source build: shellcheck-py has no Linux ARM wheel.
+        env:
+          RUST_LOG: uv_dispatch=debug
         run: uv run --locked --project tools lefthook run check --no-auto-install
       - name: Require the Mac job on Dependabot's pull request
         if: always() && github.event.pull_request.user.login == 'dependabot[bot]' && needs.macos.result != 'success'

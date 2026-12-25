@@ -1,8 +1,6 @@
 # The fork's git hooks. `check` is the one list of checks: pre-push runs it here and
 # .github/workflows/stack-intel.yml runs it in CI. A stale tools/uv.lock fails it before it starts.
-# Once per clone:
-#
-#   uv run --locked --project tools lefthook install
+# Run `uv run --locked --project tools lefthook install` once per clone, and again when `lefthook.yml` gains a hook.
 #
 # Both compare with origin/main, the mirror of upstream: what it lacks is ours.
 output: [failure, execution_out]
@@ -40,10 +38,14 @@ check:
       name: shell-ours
       run: |
         base=$(git merge-base origin/main HEAD $(git rev-parse -q --verify MERGE_HEAD)) || exit 1
-        added=$(git diff --name-only --diff-filter=A "$base" -- '*.sh' ':!.standards' ':!.lefthook/pre-push/standards.sh') || exit 1
-        untracked=$(git ls-files -o --exclude-standard -- '*.sh') || exit 1
-        files=$(printf '%s\n' $added $untracked | grep -v '^$')
-        [ -z "$files" ] || { uv run --locked --project tools shellcheck $files && uv run --locked --project tools shfmt -d -i 2 -ci $files; }
+        list=$(mktemp) && trap 'rm -f "$list"' EXIT
+        set -- '*.sh' ':!.standards' ':!.lefthook/pre-push/standards.sh'
+        git diff -z --name-only --diff-filter=A "$base" -- "$@" > "$list" || exit 1
+        git ls-files -z -o --exclude-standard -- "$@" >> "$list" || exit 1
+        [ ! -s "$list" ] || {
+          xargs -0 uv run --locked --project tools shellcheck -- < "$list" &&
+            xargs -0 uv run --locked --project tools shfmt -d -i 2 -ci -- < "$list"
+        }
       fail_text: "Fix what shellcheck names; `uv run --locked --project tools shfmt -w -i 2 -ci <file>` formats."
     - &ignored-files
       name: ignored-files
