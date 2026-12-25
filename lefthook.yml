@@ -36,6 +36,15 @@ check:
         files=$(printf '%s\n' $added $untracked | grep -v -e '^\.standards/' -e '^$')
         [ -z "$files" ] || uv run --locked --project tools ruff format --check $files
       fail_text: "Run `uv run --locked --project tools ruff format <file>` there."
+    - &shell-ours
+      name: shell-ours
+      run: |
+        base=$(git merge-base origin/main HEAD $(git rev-parse -q --verify MERGE_HEAD)) || exit 1
+        added=$(git diff --name-only --diff-filter=A "$base" -- '*.sh' ':!.standards' ':!.lefthook/pre-push/standards.sh') || exit 1
+        untracked=$(git ls-files -o --exclude-standard -- '*.sh') || exit 1
+        files=$(printf '%s\n' $added $untracked | grep -v '^$')
+        [ -z "$files" ] || { uv run --locked --project tools shellcheck $files && uv run --locked --project tools shfmt -d -i 2 -ci $files; }
+      fail_text: "Fix what shellcheck names; `uv run --locked --project tools shfmt -w -i 2 -ci <file>` formats."
     - &ignored-files
       name: ignored-files
       run: |
@@ -119,6 +128,8 @@ pre-commit:
     - <<: *new-lines
       skip: [merge, rebase]
     - <<: *format-ours
+      skip: [merge, rebase]
+    - <<: *shell-ours
       skip: [merge, rebase]
     - *shared-copy
     - *ignored-files
