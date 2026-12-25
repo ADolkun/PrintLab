@@ -58,7 +58,7 @@ check:
       run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml
       fail_text: "Fix the workflow finding named above."
     # A pull request on GitHub asks for no Mac, so what only a Mac can run is here: at the push, and at
-    # landing, which runs the jobs tagged `macos` on the merge result. Slower ones are in `macos-landing`.
+    # landing, which runs the jobs tagged `macos` on the merge result.
     # The tests run in a copy, where no installed send helper is trusted and nothing is written to the checkout.
     - name: macos-tests
       tags: [macos]
@@ -80,24 +80,15 @@ check:
         swiftc Harness/macos/StudioBridge.swift -o "$build/StudioBridge" || exit 1
         uv run --no-project -p 3.13 python scripts/verify_studio_bridge_ipc.py --helper "$build/StudioBridge"
       fail_text: "Fix the helper in Harness/macos/; only a Mac builds it."
+    # Downloads Mac Studio and takes over a minute, so it leaves at once when nothing it depends on changed.
+    - name: macos-studio-package
+      tags: [macos]
+      run: sh scripts/mac_studio_check.sh
+      fail_text: "Fix what the Mac Studio check names."
     # No unlocked fallback: a docs check that cannot start fails.
     - name: doc-check
       run: uvx -p 3.14 'stack-intel[locked]@latest' doc-check
       fail_text: "Update the docs or agent files named above."
-
-# Too slow for the push (it downloads Bambu Studio), so `check` does not call it: landing runs it.
-macos-landing:
-  jobs:
-    - name: macos-studio-package
-      tags: [macos]
-      run: |
-        [ "$(uname -s)" = Darwin ] || { echo 'not macOS: the Mac Studio package was not checked'; exit 0; }
-        copy=$(mktemp -d) && trap 'rm -rf "$copy"' EXIT
-        git ls-files -z -co --exclude-standard | tar --null -T - -cf - | tar -xf - -C "$copy" && cd "$copy" || exit 1
-        unset PRINTLAB_ROOT PYTHONPATH VIRTUAL_ENV
-        PRINTLAB_PYTHON=$(uv python find 3.13) bash scripts/setup.sh || exit 1
-        PYTHONUTF8=1 Runtime/venv/bin/python scripts/verify_studio_install.py
-      fail_text: "Fix what the Mac Studio check names."
 
 pre-push:
   # `check` runs doc-check. The generated command repeats it, skips when uv is missing, and lefthook

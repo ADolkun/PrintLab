@@ -68,7 +68,11 @@ This repository is a public fork of `AFangTeam/PrintLab`. Keep this procedure he
 git fetch upstream origin
 git switch main
 git merge --ff-only upstream/main
+# main carries upstream's desktop.yml, which asks for a Mac, and GitHub switches a workflow off for the whole
+# repository only: off for this push, on again a minute after it, also when the push fails.
+gh workflow disable desktop.yml -R ADolkun/PrintLab
 git push origin main
+gh workflow enable desktop.yml -R ADolkun/PrintLab
 
 git switch printlab
 git pull --ff-only origin printlab
@@ -88,7 +92,7 @@ The fork is public. Before pushing, check that local data such as `Runtime/`, `P
 
 `uv run --locked --project tools lefthook run check` checks everything of ours: each line of a file upstream lacks, and each line we changed in upstream's files, compared with `origin/main`. Keep a finding with `# noqa: CODE -- reason` or `# pyrefly: ignore[name] -- reason` on its line, or with an `[[off]]` and its reason in `.standards.toml`. Once per clone: `uv run --locked --project tools lefthook install`.
 
-A pull request asks GitHub for no Mac. What only a Mac can run is tagged `macos` in `lefthook.yml`: in `check` at the push, and in the slower group `macos-landing` at landing. A push to `printlab` runs everything on a Mac.
+A pull request asks GitHub for no Mac: the Mac-only jobs of `check`, tagged `macos`, run at the push and at landing, and a push to `printlab` runs everything on a Mac.
 
 <!-- stack-intel:begin agents -->
 
