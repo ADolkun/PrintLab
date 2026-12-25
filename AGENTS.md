@@ -91,7 +91,9 @@ The fork is public. Before pushing, check that local data such as `Runtime/`, `P
 
 ## Fork checks
 
-`uv run --locked --project tools lefthook run check` checks everything of ours: each line of a file upstream lacks, and each line we changed in upstream's files, compared with `origin/main`. Keep a finding with `# noqa: CODE -- reason` or `# pyrefly: ignore[name] -- reason` on its line, or with an `[[off]]` and its reason in `.standards.toml`. Once per clone: `uv run --locked --project tools lefthook install`.
+`uv run --locked --project tools lefthook run check` checks everything of ours: each line of a file upstream lacks, and each line we changed in upstream's files, compared with `origin/main`. Keep a finding with `# noqa: CODE -- reason` or `# pyrefly: ignore[name] -- reason` on its line, or with an `[[off]]` and its reason in `.standards.toml`. Run `uv run --locked --project tools lefthook install` once per clone, and again when `lefthook.yml` gains a hook.
+
+A new JavaScript file of ours is refused (`new-javascript`): write TypeScript. New TypeScript gets only the comment and suppression rules here, since the repository has no linter for it, so whoever adds the first TypeScript file adds one.
 
 The Mac-only jobs of `check`, tagged `macos`, run at the push and at landing on the owner's Mac; on GitHub only Dependabot's pull requests get them, as the job `macOS tests`. A push to `printlab` runs everything on a Mac.
 

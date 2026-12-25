@@ -15,5 +15,15 @@ dependencies = [
     "pyrefly>=1.5.3",
     "pytest>=8",
     "ruff>=0.17.8",
+    "shellcheck-py>=0.11",
+    "shfmt-py>=4",
     "zizmor>=1.33.1",
+]
+
+[tool.uv]
+# shellcheck-py has no Linux ARM wheel, so CI builds it from source while the required check runs: exact versions for
+# what runs in that build.
+build-constraint-dependencies = [
+    "setuptools==84.2.1", # pin-ok: runs in a build inside the required check
+    "setuptools-download==1.1.0", # pin-ok: fetches the binary in that build
 ]

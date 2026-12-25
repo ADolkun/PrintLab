@@ -7,7 +7,10 @@ case ${1:-} in
   *) echo 'usage: mac_check.sh studio|browser' >&2 && exit 2 ;;
 esac
 check=$1
-[ "$(uname -s)" = Darwin ] || { echo "not macOS: the $name did not run"; exit 0; }
+[ "$(uname -s)" = Darwin ] || {
+  echo "not macOS: the $name did not run"
+  exit 0
+}
 
 # Only a comparison that worked and found nothing leaves early.
 unchanged() {
