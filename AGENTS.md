@@ -88,9 +88,9 @@ The fork is public. Before pushing, check that local data such as `Runtime/`, `P
 
 `uv run --locked --project tools lefthook run check` checks everything of ours: each line of a file upstream lacks, and each line we changed in upstream's files, compared with `origin/main`. Keep a finding with `# noqa: CODE -- reason` or `# pyrefly: ignore[name] -- reason` on its line, or with an `[[off]]` and its reason in `.standards.toml`. Once per clone: `uv run --locked --project tools lefthook install`.
 
-<!-- stack-intel:begin agents -->
-
 A pull request asks GitHub for no Mac. What only a Mac can run is tagged `macos` in `lefthook.yml`: in `check` at the push, and in the slower group `macos-landing` at landing. A push to `printlab` runs everything on a Mac.
+
+<!-- stack-intel:begin agents -->
 
 ## Which tool answers what
 
