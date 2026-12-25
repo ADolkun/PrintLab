@@ -63,10 +63,10 @@ check:
         base=$(git merge-base origin/main HEAD $(git rev-parse -q --verify MERGE_HEAD)) || exit 1
         git diff --exit-code --stat "$base" -- README.en.md README.zh-CN.md
       fail_text: "These two stay upstream's: restore them from origin/main and write in README.md."
-    # Our workflow only: upstream's are not ours to change.
+    # Our files only: upstream's are not ours to change.
     - &zizmor
       name: zizmor
-      run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml
+      run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml .github/dependabot.yml
       fail_text: "Fix the workflow finding named above."
     # Our pull requests ask GitHub for no Mac, so what only a Mac can run is here: at the push, and at
     # landing, which runs the jobs tagged `macos` on the merge result.
