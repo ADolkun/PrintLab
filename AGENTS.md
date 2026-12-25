@@ -72,6 +72,7 @@ git merge --ff-only upstream/main
 # repository only: off for this push, on again a minute after it, also when the push fails.
 gh workflow disable desktop.yml -R ADolkun/PrintLab
 git push origin main
+sleep 60
 gh workflow enable desktop.yml -R ADolkun/PrintLab
 
 git switch printlab
