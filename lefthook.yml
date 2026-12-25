@@ -107,9 +107,8 @@ check:
       fail_text: "Update the docs or agent files named above."
 
 pre-push:
-  # `check` runs doc-check. The generated command repeats it, skips when uv is missing, and lefthook
-  # skips it on a branch equal to its upstream.
-  commands:
+  # `check` runs doc-check. The generated script repeats it, and passes when uv is missing.
+  scripts:
     stack-intel-doc-check:
       skip: true
   jobs:
@@ -120,7 +119,7 @@ pre-push:
 
 pre-commit:
   parallel: true
-  # The job itself is in .stack-intel/lefthook.yml, which `stack-intel init` rewrites.
+  # The job itself is in .stack-intel/lefthook.yml, which `stack-intel init` writes.
   commands:
     stack-intel-doc-impact:
       fail_text: "Update the docs named above in this commit."
