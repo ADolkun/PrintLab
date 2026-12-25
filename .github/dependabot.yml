@@ -1,0 +1,31 @@
+# Security updates only, grouped per ecosystem: before a landing, Dependabot's branch must contain the newest main
+# line, so each merged update sends the others back for a rebase and another Mac job.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories:
+      - /Harness/studio
+      - /scripts/inspector-dependencies
+    schedule:
+      interval: weekly
+    # No version updates. Security updates have their own limit.
+    open-pull-requests-limit: 0
+    # Holds back version updates only, never a security update.
+    cooldown:
+      default-days: 7
+    groups:
+      npm-security:
+        applies-to: security-updates
+        patterns: ["*"]
+  - package-ecosystem: uv
+    directory: /tools
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    # Holds back version updates only, never a security update.
+    cooldown:
+      default-days: 7
+    groups:
+      uv-security:
+        applies-to: security-updates
+        patterns: ["*"]
