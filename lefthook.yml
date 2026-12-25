@@ -68,7 +68,7 @@ pre-push:
       skip: true
   jobs:
     - name: check
-      script: ../../.standards/pre-push.sh
+      script: standards.sh
       runner: sh
       use_stdin: true
 
