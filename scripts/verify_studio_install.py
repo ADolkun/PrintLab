@@ -18,7 +18,7 @@ from printlab import core, inspection, slicer_guard, project3mf
 VERSION = '02.08.02.61'
 ASSETS = {
     'darwin': ('Bambu_Studio_mac-v02.08.02.61-20260820225108.dmg',
-               'cf648a95858fb630e1353c4987038df60d6caab693f18411fb95fb809f2d6926'),
+               '0000000000000000e1353c4987038df60d6caab693f18411fb95fb809f2d6926'),
     'win32': ('Bambu_Studio_win-v02.08.02.61-20260820225108.zip',
               '3faaa194a90a2e7defa39a6a63f5a654b8cdb762c6a98556cf771fba582229f5'),
 }
