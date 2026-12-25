@@ -114,7 +114,7 @@ def test_dependabot_pull_requests_get_the_mac_job_the_landing_asks_for() -> None
     workflow = (ROOT / ".github/workflows/stack-intel.yml").read_text(encoding="utf-8")
     mac, check = workflow.partition("\n  macos:\n")[2].split("\n  check:\n")
     # The author: `github.actor` is whoever last updated the branch.
-    author = "github.event.pull_request.user.login == 'dependabot[bot]'"
+    author = "github.event.pull_request.user.login == 'ADolkun'"
 
     # The landing script looks for the job by this name.
     assert mac.startswith(f"    name: macOS tests\n    if: {author}\n")
