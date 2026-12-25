@@ -52,6 +52,9 @@ def test_a_new_mac_test_file_is_picked_up(tmp_path: Path, asks: str) -> None:
         ("studio", "config/profile.md.example", True, True, True),
         ("studio", "Harness/printlab/new.py", False, True, True),
         ("studio", None, False, False, True),
+        ("studio", "scripts/inspector-dependencies/package-lock.json", True, True, True),
+        ("browser", "scripts/inspector-dependencies/package-lock.json", True, True, True),
+        ("browser", "Harness/studio/package-lock.json", True, True, True),
         ("browser", "README.md", True, True, False),
         ("browser", "scripts/verify_studio_install.py", True, True, False),
         ("browser", "Harness/studio/src/App.jsx", True, True, True),
@@ -105,3 +108,27 @@ def test_runs_unless_nothing_it_depends_on_changed(
     assert ("setup-ran" in done.stdout) is runs, done.stdout + done.stderr
     assert ("skipped: nothing it depends on" in done.stdout) is not runs
     assert done.returncode == (1 if runs else 0)
+
+
+def test_dependabot_pull_requests_get_the_mac_job_the_landing_asks_for() -> None:
+    workflow = (ROOT / ".github/workflows/stack-intel.yml").read_text(encoding="utf-8")
+    mac, check = workflow.partition("\n  macos:\n")[2].split("\n  check:\n")
+    # The author: `github.actor` is whoever last updated the branch.
+    author = "github.event.pull_request.user.login == 'dependabot[bot]'"
+
+    # The landing script looks for the job by this name.
+    assert mac.startswith(f"    name: macOS tests\n    if: {author}\n")
+    assert "lefthook run check --tag macos " in mac
+    assert check.startswith("    needs: macos\n    if: always()\n")
+    assert f"if: always() && {author} && needs.macos.result != 'success'\n" in check
+
+
+def test_the_mac_job_runs_these_four() -> None:
+    config = (ROOT / "lefthook.yml").read_text(encoding="utf-8")
+
+    assert re.findall(r"- name: (\S+)\n      tags: \[macos\]\n", config) == [
+        "macos-tests",
+        "macos-swift-helper",
+        "macos-studio-package",
+        "macos-browser-send",
+    ]

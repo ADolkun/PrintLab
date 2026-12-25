@@ -93,7 +93,7 @@ The fork is public. Before pushing, check that local data such as `Runtime/`, `P
 
 `uv run --locked --project tools lefthook run check` checks everything of ours: each line of a file upstream lacks, and each line we changed in upstream's files, compared with `origin/main`. Keep a finding with `# noqa: CODE -- reason` or `# pyrefly: ignore[name] -- reason` on its line, or with an `[[off]]` and its reason in `.standards.toml`. Once per clone: `uv run --locked --project tools lefthook install`.
 
-A pull request asks GitHub for no Mac: the Mac-only jobs of `check`, tagged `macos`, run at the push and at landing, and a push to `printlab` runs everything on a Mac.
+The Mac-only jobs of `check`, tagged `macos`, run at the push and at landing on the owner's Mac; on GitHub only Dependabot's pull requests get them, as the job `macOS tests`. A push to `printlab` runs everything on a Mac.
 
 <!-- stack-intel:begin agents -->
 

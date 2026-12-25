@@ -14,7 +14,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Dependabot's pull requests only: the check before a landing runs no code of another author on the owner's Mac, so
+  # it asks for this job by name. Ours run these on that Mac. The author, not the actor, who last updated the branch.
+  # All four jobs tagged `macos` run here; none is left out.
+  macos:
+    name: macOS tests
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      # mac_check.sh asks uv to find this Python, which does not download it.
+      - run: uv python install 3.13
+      - name: Run what is tagged macos
+        run: uv run --locked --project tools lefthook run check --tag macos --no-auto-install
+
+  # `check` is the one required name, so it is the one that fails when that Mac job did not pass. `always()`: a
+  # skipped required check would count as passed.
   check:
+    needs: macos
+    if: always()
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 15
     steps:
@@ -25,6 +48,11 @@ jobs:
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
       - name: Check
         run: uv run --locked --project tools lefthook run check --no-auto-install
+      - name: Require the Mac job on Dependabot's pull request
+        if: always() && github.event.pull_request.user.login == 'dependabot[bot]' && needs.macos.result != 'success'
+        run: |
+          echo "::error::'macOS tests' did not pass on Dependabot's pull request."
+          exit 1
       - name: Doc impact
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
         continue-on-error: true
