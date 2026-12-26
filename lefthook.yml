@@ -66,7 +66,7 @@ check:
     # Our files only: upstream's are not ours to change.
     - &zizmor
       name: zizmor
-      run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml .github/dependabot.yml
+      run: uv run --locked --project tools zizmor --offline --quiet .github/workflows/stack-intel.yml .github/workflows/rerun-missing-mac.yml .github/dependabot.yml
       fail_text: "Fix the workflow finding named above."
     # Our pull requests ask GitHub for no Mac, so what only a Mac can run is here: at the push, and at
     # landing, which runs the jobs tagged `macos` on the merge result.
