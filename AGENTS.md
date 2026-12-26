@@ -95,7 +95,7 @@ The fork is public. Before pushing, check that local data such as `Runtime/`, `P
 
 A new JavaScript file of ours is refused (`new-javascript`): write TypeScript. New TypeScript gets only the comment and suppression rules here, since the repository has no linter for it, so whoever adds the first TypeScript file adds one.
 
-The Mac-only jobs of `check`, tagged `macos`, run at the push and at landing on the owner's Mac; on GitHub only Dependabot's pull requests get them, as the job `macOS tests`. A push to `printlab` runs everything on a Mac.
+The Mac-only jobs of `check`, tagged `macos`, run at the push and at landing on the owner's Mac; on GitHub only Dependabot's pull requests get them, as the job `macOS tests`. A push to `printlab` runs everything on a Mac. When GitHub has no Mac for one of these runs, `.github/workflows/rerun-missing-mac.yml` starts the job again, up to ten attempts: leave that red commit to it, and cancel the run to end the attempts.
 
 <!-- stack-intel:begin agents -->
 
