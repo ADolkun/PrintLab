@@ -59,4 +59,7 @@ jobs:
             exit 0
           fi
           # Refused when somebody else has just re-run it, which is as good.
-          gh run rerun "$RUN" --failed || [ "$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .status)" != completed ]
+          gh run rerun "$RUN" --failed || {
+            status=$(gh api "repos/$GH_REPO/actions/runs/$RUN" --jq .status)
+            [ "$status" != completed ]
+          }
