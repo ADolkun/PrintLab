@@ -87,7 +87,7 @@ Merge sync PRs with a merge commit, not squash or rebase. Every edit to an upstr
 
 README conflicts on a sync: `README.md` is the fork's own English README, so ours wins: `git checkout --ours README.md && git add README.md` while `printlab` is the merge target. Port a new upstream fact from its `README.md` into ours by hand rather than merging the file, and keep the fork notice, the credit to AFangTeam and the links to `LICENSE.md` and `NOTICE.txt` intact.
 
-The fork is public. Before pushing, check that local data such as `Runtime/`, `Project/`, `Context/profile.md` and `Library/Devices/` stays excluded by `.gitignore` and `.claude/` by each checkout's `.git/info/exclude`; and that new commits contain no device serial numbers, access codes, IP or MAC addresses, API keys or account emails.
+The fork is public. Before pushing, check that local data such as `Runtime/`, `Project/`, `Context/profile.md` and `Library/Devices/` stays excluded by `.gitignore`; that under `.claude/` only `.claude/settings.json` is tracked, and a checkout's `.git/info/exclude` may name the local skills and local settings there, never all of `.claude/`; and that new commits contain no device serial numbers, access codes, IP or MAC addresses, API keys or account emails.
 
 ## Fork checks
 
