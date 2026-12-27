@@ -39,7 +39,9 @@ check:
       run: |
         base=$(git merge-base origin/main HEAD $(git rev-parse -q --verify MERGE_HEAD)) || exit 1
         list=$(mktemp) && trap 'rm -f "$list"' EXIT
-        set -- '*.sh' ':!.standards' ':!.lefthook/pre-push/standards.sh'
+        # `stack-intel init` writes mcp.sh as one-line commands that neither tool passes
+        # (ADolkun/stack-intel#650).
+        set -- '*.sh' ':!.standards' ':!.lefthook/pre-push/standards.sh' ':!.stack-intel/mcp.sh'
         git diff -z --name-only --diff-filter=A "$base" -- "$@" > "$list" || exit 1
         git ls-files -z -o --exclude-standard -- "$@" >> "$list" || exit 1
         [ ! -s "$list" ] || {
@@ -105,9 +107,14 @@ check:
     - name: doc-check
       run: uvx -p 3.14 'stack-intel[locked]@latest' doc-check
       fail_text: "Update the docs or agent files named above."
+    # GitHub's checkout holds the merge commit under a remote ref, so `--pushed` compares nothing there: the
+    # workflow's "Route check" step does that comparison on a pull request.
+    - name: route-check
+      run: uvx -p 3.14 'stack-intel[locked]@latest' route-check --pushed
+      fail_text: "Restore the route each lost call needs, or list the call under [[route_check.ignore]] with its reason."
 
 pre-push:
-  # `check` runs doc-check. The generated script repeats it, and passes when uv is missing.
+  # `check` runs doc-check and route-check. The generated script repeats them, and passes when uv is missing.
   scripts:
     stack-intel-doc-check:
       skip: true
