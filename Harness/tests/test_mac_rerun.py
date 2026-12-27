@@ -159,13 +159,13 @@ def test_an_older_commit_is_left_alone(tmp_path: Path) -> None:
 
 
 @posix
-def test_the_tenth_attempt_is_the_last(tmp_path: Path) -> None:
-    ninth, ninth_rerun = decide(tmp_path / "ninth", [MAC, WINDOWS], attempt=9)
-    tenth, tenth_rerun = decide(tmp_path / "tenth", [MAC, WINDOWS], attempt=10)
+def test_the_twentieth_attempt_is_the_last(tmp_path: Path) -> None:
+    nineteenth, nineteenth_rerun = decide(tmp_path / "nineteenth", [MAC, WINDOWS], attempt=19)
+    twentieth, twentieth_rerun = decide(tmp_path / "twentieth", [MAC, WINDOWS], attempt=20)
 
-    assert (ninth.returncode, ninth_rerun) == (0, True)
-    assert (tenth.returncode, tenth_rerun) == (0, False)
-    assert "::warning::No Mac came in 10 attempts" in tenth.stdout
+    assert (nineteenth.returncode, nineteenth_rerun) == (0, True)
+    assert (twentieth.returncode, twentieth_rerun) == (0, False)
+    assert "::warning::No Mac came in 20 attempts" in twentieth.stdout
 
 
 @posix
