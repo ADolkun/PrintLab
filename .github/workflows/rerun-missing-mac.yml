@@ -26,8 +26,8 @@ jobs:
           ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
           EVENT: ${{ github.event.workflow_run.event }}
           SHA: ${{ github.event.workflow_run.head_sha }}
-          # About 2 h 40 min. The longest stretch without a Mac so far was 2 h 21 min, on 2026-12-25.
-          MAX_ATTEMPTS: 10
+          # About 5 h 30 min. The longest wait for a Mac so far was 3 h 41 min, on 2026-12-26.
+          MAX_ATTEMPTS: 20
         run: |
           stop() { echo "No re-run: $1."; exit 0; }
 
